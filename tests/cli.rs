@@ -35,10 +35,10 @@ fn ignore_glob() {
         ("file.json", "@@ -1,3 +1,3 @@\n // LINT.IfChange\n-const v = 1;\n+const v = 2;\n // LINT.ThenChange(\"nochange.ts\")"),
     ]);
     // Without ignore: should error
-    let (code1, _, _) = run_lint(&diff, &[]);
+    let (code1, _, _) = run_lint_in(dir.path(), &diff, &[]);
     assert_eq!(code1, 1);
     // With ignore: should pass
-    let (code2, _, _) = run_lint(&diff, &["-i", "*.json"]);
+    let (code2, _, _) = run_lint_in(dir.path(), &diff, &["-i", "*.json"]);
     assert_eq!(code2, 0);
 }
 

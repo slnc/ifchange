@@ -33,11 +33,22 @@ pub fn make_diff(dir: &Path, changes: &[(&str, &str)]) -> String {
 }
 
 pub fn run_lint(diff: &str, args: &[&str]) -> (i32, String, String) {
+    run_lint_in(Path::new("."), diff, args)
+}
+
+pub fn run_lint_in(dir: &Path, diff: impl AsRef<[u8]>, args: &[&str]) -> (i32, String, String) {
     let tmp = tempfile::NamedTempFile::new().unwrap();
     fs::write(tmp.path(), diff).unwrap();
-    let mut cmd = Command::new(binary_path());
-    cmd.arg("--no-scan").args(args).arg(tmp.path());
-    let output = cmd.output().unwrap();
+    let diff_path = tmp.path().to_str().unwrap();
+    run_in(dir, &[&["--no-scan"], args, &[diff_path]].concat())
+}
+
+pub fn run_in(dir: &Path, args: &[&str]) -> (i32, String, String) {
+    let output = Command::new(binary_path())
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
     let code = output.status.code().unwrap_or(-1);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
@@ -75,7 +86,7 @@ pub fn lint_case(
     let dir = TempDir::new().unwrap();
     write_files(dir.path(), files);
     let diff = make_diff(dir.path(), changes);
-    run_lint(&diff, args)
+    run_lint_in(dir.path(), &diff, args)
 }
 
 /// Create a diff using repo-root-relative paths (no dir prefix).

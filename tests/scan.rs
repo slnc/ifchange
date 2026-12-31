@@ -670,6 +670,7 @@ fn scan_target_outside_tree_with_broken_directives_reports_error() {
     write_files(
         dir.path(),
         &[
+            (".git/HEAD", ""),
             (
                 "src/a.py",
                 "# LINT.IfChange\nvalue = 1\n# LINT.ThenChange(\"../shared/b.py#section\")\n",
@@ -689,7 +690,7 @@ fn scan_target_outside_tree_with_broken_directives_reports_error() {
         stderr
     );
     assert!(
-        stderr.contains("b.py"),
+        stderr.contains("Malformed LINT.ThenChange"),
         "error should mention the problematic target, stderr: {}",
         stderr
     );

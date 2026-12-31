@@ -1,18 +1,13 @@
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 use super::{ChangedFileOutcome, FileIndex, Pair, TargetLoad};
 use crate::directive::{
-    looks_like_directive, parse_directives_from_content, parse_file_directives,
-    validate_directive_uniqueness,
+    looks_like_directive, parse_directives_from_content, validate_directive_uniqueness,
+    DirectiveParseError,
 };
 use crate::engine::resolve::{resolve_target_path, split_target_label};
 use crate::model::{Directive, FileChanges, LineRange};
-
-/// Resolve a repo-relative path to a filesystem path for reading.
-fn fs_path(repo_root: &Path, relative: &str) -> String {
-    repo_root.join(relative).to_string_lossy().to_string()
-}
+use crate::repo_files::RepoFiles;
 
 /// Per-file changed line data using new-file coordinates only.
 #[derive(Debug)]
@@ -169,6 +164,7 @@ pub(super) fn build_changed_lines_map(
 /// preimage keeps comment and string parsing identical to normal file parsing.
 fn new_ifchange_lines(
     file: &str,
+    content: &str,
     changes: &FileChanges,
     directives: &[Directive],
     pairs: &[Pair],
@@ -181,9 +177,6 @@ fn new_ifchange_lines(
     {
         return HashSet::new();
     }
-    let Ok(content) = std::fs::read_to_string(file) else {
-        return HashSet::new();
-    };
     let mut removals: HashMap<usize, Vec<&str>> = HashMap::new();
     for (line, text) in &changes.removal_new_lines {
         removals.entry(*line).or_default().push(text);
@@ -255,17 +248,37 @@ fn new_ifchange_lines(
         .collect()
 }
 
+/// Returns `None` for a link: its diff holds the path it points to, not lines of
+/// the target.
 pub(super) fn index_changed_file(
-    repo_root: &Path,
+    files: &RepoFiles,
     file: &str,
     changes: &FileChanges,
     changed_lines: &ChangedLines,
-) -> Result<ChangedFileOutcome, String> {
-    let directives = parse_file_directives(&fs_path(repo_root, file)).map_err(|e| e.to_string())?;
+) -> Result<Option<ChangedFileOutcome>, String> {
+    let path = files.path(file);
+    if path.is_symlink() {
+        return Ok(None);
+    }
+    let display_path = path.to_string_lossy();
+    let content = if path.is_file() {
+        files.read(&path).map_err(|source| {
+            DirectiveParseError::ReadFile {
+                path: display_path.to_string(),
+                source,
+            }
+            .to_string()
+        })?
+    } else {
+        String::new()
+    };
+    let directives =
+        parse_directives_from_content(&content, &display_path).map_err(|e| e.to_string())?;
     let uniqueness_errors = validate_directive_uniqueness(&directives, file);
     let (mut pairs, orphan_then, orphan_if) = build_pairs(file, &directives);
     let new_guards = new_ifchange_lines(
-        &fs_path(repo_root, file),
+        &display_path,
+        &content,
         changes,
         &directives,
         &pairs,
@@ -273,7 +286,7 @@ pub(super) fn index_changed_file(
     );
     pairs.retain(|pair| !new_guards.contains(&pair.if_line));
 
-    Ok(ChangedFileOutcome {
+    Ok(Some(ChangedFileOutcome {
         index: FileIndex {
             pairs,
             label_ranges: build_label_ranges(&directives),
@@ -281,18 +294,18 @@ pub(super) fn index_changed_file(
         orphan_then,
         orphan_if,
         uniqueness_errors,
-    })
+    }))
 }
 
-pub(super) fn index_target_file(repo_root: &Path, file: &str) -> TargetLoad {
-    let full_path = fs_path(repo_root, file);
-    if !Path::new(&full_path).exists() {
-        return TargetLoad::MissingOrInvalid;
-    }
-
-    let directives = match parse_file_directives(&full_path) {
-        Ok(ds) => ds,
+pub(super) fn index_target_file(files: &RepoFiles, file: &str) -> TargetLoad {
+    let path = files.path(file);
+    let content = match files.read(&path) {
+        Ok(content) => content,
+        Err(_) if path.exists() => String::new(),
         Err(_) => return TargetLoad::MissingOrInvalid,
+    };
+    let Ok(directives) = parse_directives_from_content(&content, &path.to_string_lossy()) else {
+        return TargetLoad::MissingOrInvalid;
     };
 
     let uniqueness_errors = validate_directive_uniqueness(&directives, file);
@@ -421,32 +434,6 @@ fn build_label_ranges(directives: &[Directive]) -> HashMap<String, LineRange> {
 mod tests {
     use super::*;
     use std::collections::HashSet;
-
-    #[test]
-    fn disappearing_source_does_not_disable_guard() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let path = dir.path().join("source.py");
-        let file = path.to_str().unwrap();
-        std::fs::write(
-            &path,
-            "# LINT.IfChange\nVALUE = 2\n# LINT.ThenChange(target.py)\n",
-        )
-        .unwrap();
-        let directives = parse_file_directives(file).unwrap();
-        let (pairs, _, _) = build_pairs(file, &directives);
-        let diff = "--- a/source.py\n+++ b/source.py\n@@ -1 +1,3 @@\n-VALUE = 1\n+# LINT.IfChange\n+VALUE = 2\n+# LINT.ThenChange(target.py)\n";
-        let changes = crate::diff::parse_changed_lines(diff);
-        let changed_lines = build_changed_lines_map(&changes);
-        std::fs::remove_file(&path).unwrap();
-        assert!(new_ifchange_lines(
-            file,
-            &changes["source.py"],
-            &directives,
-            &pairs,
-            &changed_lines["source.py"]
-        )
-        .is_empty());
-    }
 
     #[test]
     fn build_changed_lines_map_dedups() {

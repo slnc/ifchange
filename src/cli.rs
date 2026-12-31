@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use std::io::Read;
 use std::process;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::diff::parse_changed_lines;
 use crate::directive::{
@@ -14,6 +14,7 @@ use crate::directive::{
     validate_directive_pairing, validate_directive_uniqueness,
 };
 use crate::engine::{find_repo_root, lint_diff, normalize_path_str, split_target_label};
+use crate::repo_files::RepoFiles;
 
 static COLOR_ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -180,18 +181,8 @@ fn run_inner(
 
     if !cli.no_scan {
         let scan_dir = cli.scan.as_deref().unwrap_or(".");
-        let scan_root = if cli.scan.is_some() {
-            let scan_path = std::path::Path::new(scan_dir);
-            let scan_abs = if scan_path.is_absolute() {
-                scan_path.to_path_buf()
-            } else {
-                repo_root.join(scan_path)
-            };
-            find_repo_root(&scan_abs).unwrap_or(scan_abs)
-        } else {
-            repo_root.to_path_buf()
-        };
-        let (scan_exit, scan_err_count) = run_scan(scan_dir, verbose, debug, &scan_root);
+        let files = repo_files_for_scan(cli.scan.as_deref(), repo_root);
+        let (scan_exit, scan_err_count) = run_scan(scan_dir, verbose, debug, &files);
         scan_errors = scan_err_count;
         exit_code = exit_code.max(scan_exit);
     }
@@ -207,6 +198,38 @@ fn run_inner(
 
     print_error_summary(scan_errors, lint_errors);
     exit_code
+}
+
+fn repo_files_for_scan(dir: Option<&str>, repo_root: &std::path::Path) -> RepoFiles {
+    let Some(dir) = dir else {
+        return RepoFiles::new(repo_root);
+    };
+    let mut path = std::env::current_dir().unwrap_or_else(|_| repo_root.to_path_buf());
+    for component in std::path::Path::new(dir).components() {
+        match component {
+            std::path::Component::ParentDir => {
+                path.pop();
+            }
+            other => path.push(other),
+        }
+    }
+    let scan_root = find_repo_root(&path).unwrap_or_else(|| {
+        if path.is_file() {
+            path.pop();
+        }
+        path.clone()
+    });
+    let in_current_repo = path
+        .parent()
+        .and_then(|parent| parent.canonicalize().ok())
+        .zip(repo_root.canonicalize().ok())
+        .is_some_and(|(parent, repo_root)| parent.starts_with(repo_root));
+    let boundary = if in_current_repo || path == repo_root {
+        repo_root
+    } else {
+        &scan_root
+    };
+    RepoFiles::with_boundary(&scan_root, boundary)
 }
 
 /// Read diff text from a file path or stdin.
@@ -357,7 +380,7 @@ fn print_error_summary(scan_errors: usize, lint_errors: usize) {
 fn validate_thenchange_targets(
     directives: &[crate::model::Directive],
     parent: &std::path::Path,
-    repo_root: &std::path::Path,
+    files: &RepoFiles,
     file_path: &str,
 ) -> Vec<String> {
     use std::collections::HashMap;
@@ -389,7 +412,7 @@ fn validate_thenchange_targets(
 
             let resolved = if let Some(stripped) = target_name.strip_prefix('/') {
                 let normalized = normalize_path_str(stripped.trim_start_matches('/'));
-                repo_root.join(normalized)
+                files.path(&normalized)
             } else {
                 parent.join(target_name)
             };
@@ -421,7 +444,8 @@ fn validate_thenchange_targets(
                 // Use cache to avoid re-reading the same file for multiple label refs.
                 let target_directives = target_cache.entry(resolved.clone()).or_insert_with(|| {
                     let resolved_str = resolved.to_string_lossy().into_owned();
-                    std::fs::read_to_string(&resolved)
+                    files
+                        .read(&resolved)
                         .map_err(|e| {
                             format!(
                                 "error: {}:{}: failed to read '{}': {}",
@@ -460,8 +484,12 @@ fn validate_thenchange_targets(
     errors
 }
 
-fn run_scan(dir: &str, verbose: bool, debug: bool, repo_root: &std::path::Path) -> (i32, usize) {
-    let errors: Mutex<Vec<String>> = Mutex::new(Vec::new());
+fn run_scan(dir: &str, verbose: bool, debug: bool, files: &RepoFiles) -> (i32, usize) {
+    if let Err(error) = files.check_walk_root(std::path::Path::new(dir)) {
+        eprintln!("{}", red(&error));
+        return (1, 1);
+    }
+    let errors: Arc<Mutex<Vec<String>>> = Arc::default();
     let verbose_lines: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let file_count = AtomicUsize::new(0);
     let directive_pair_count = AtomicUsize::new(0);
@@ -475,6 +503,19 @@ fn run_scan(dir: &str, verbose: bool, debug: bool, repo_root: &std::path::Path) 
     let entries: Vec<_> = WalkBuilder::new(dir)
         .hidden(false)
         .overrides(overrides)
+        .filter_entry({
+            let files = files.clone();
+            let errors = Arc::clone(&errors);
+            move |entry| {
+                if entry.file_type().is_some_and(|ft| ft.is_dir()) {
+                    if let Err(error) = files.check_ignore_files(entry.path()) {
+                        errors.lock().unwrap().push(error);
+                        return false;
+                    }
+                }
+                true
+            }
+        })
         .build()
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.file_type().is_some_and(|ft| ft.is_file()))
@@ -556,7 +597,7 @@ fn run_scan(dir: &str, verbose: bool, debug: bool, repo_root: &std::path::Path) 
 
                 let parent = path.parent().unwrap_or(std::path::Path::new("."));
                 let target_errors =
-                    validate_thenchange_targets(&directives, parent, repo_root, &file_path);
+                    validate_thenchange_targets(&directives, parent, files, &file_path);
                 if !target_errors.is_empty() {
                     let mut errs = errors.lock().unwrap();
                     errs.extend(target_errors);
@@ -568,7 +609,7 @@ fn run_scan(dir: &str, verbose: bool, debug: bool, repo_root: &std::path::Path) 
         }
     });
 
-    let errors = errors.into_inner().unwrap();
+    let errors = std::mem::take(&mut *errors.lock().unwrap());
     let mut verbose_lines = verbose_lines.into_inner().unwrap();
     verbose_lines.sort();
     let err_count = errors.len();
