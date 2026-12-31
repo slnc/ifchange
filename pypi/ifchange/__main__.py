@@ -10,10 +10,10 @@ def main():
     bin_path = str(download_binary())
     if sys.platform == "win32":
         import subprocess
-        result = subprocess.run([bin_path] + sys.argv[1:])  # NOSONAR: a wrapper passes its arguments on
+        result = subprocess.run([bin_path] + sys.argv[1:])
         sys.exit(result.returncode)
     else:
-        os.execvp(bin_path, [bin_path] + sys.argv[1:])  # NOSONAR: same
+        os.execvp(bin_path, [bin_path] + sys.argv[1:])
 
 
 if __name__ == "__main__":

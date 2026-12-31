@@ -90,6 +90,18 @@ jobs:
       - name: Udeps
         run: cargo +nightly udeps --all-targets --all-features
 
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.15'
+
+      - name: Build the PyPI package like the release does
+        run: |
+          cp README.md pypi/README.md
+          pip install --only-binary :all: --require-hashes -r .github/requirements-pypi.txt
+          cd pypi
+          python -m build --no-isolation
+
   ifchange:
     name: IfChange
     runs-on: ubuntu-latest
@@ -125,8 +137,10 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           # renovate: datasource=npm depName=@commitlint/cli
-          COMMITLINT_VERSION: 21.3.0
-        run: echo "$PR_TITLE" | npx --yes --ignore-scripts --package "@commitlint/cli@$COMMITLINT_VERSION" --package "@commitlint/config-conventional@$COMMITLINT_VERSION" -- commitlint --config commitlint.config.mjs
+          CLI_VERSION: 21.3.0
+          # renovate: datasource=npm depName=@commitlint/config-conventional
+          CONFIG_VERSION: 21.3.0
+        run: echo "$PR_TITLE" | npx --yes --ignore-scripts --package "@commitlint/cli@$CLI_VERSION" --package "@commitlint/config-conventional@$CONFIG_VERSION" -- commitlint --config commitlint.config.mjs
 
   benchmark:
     name: Performance
@@ -179,6 +193,12 @@ jobs:
 
       - uses: ./.github/actions/coverage
 
+      - name: SonarQube Scan
+        continue-on-error: true
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
       - name: Upload to Codecov
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         with:
@@ -186,9 +206,3 @@ jobs:
           fail_ci_if_error: true
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-
-      - name: SonarQube Scan
-        continue-on-error: true
-        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

@@ -25,4 +25,9 @@ done <<'CASES'
 0|test other ... bench:   9,999 ns/iter (+/- 1)|new
 2|error: could not compile|no benchmark results
 CASES
+echo 'test scan ... bench:   5,000 ns/iter (+/- 1)' >"$tmp/out"
+for bad in '' 'window.BENCHMARK_DATA = ' 'window.BENCHMARK_DATA = {"entries":{"Benchmark":[]}}' '<html>'; do
+    echo "$bad" >"$tmp/data.js"
+    if "$compare" "$tmp/out" "$tmp/data.js" >/dev/null 2>&1; then echo "FAIL: accepted history '$bad'" >&2; exit 1; fi
+done
 echo "compare.sh: OK"
