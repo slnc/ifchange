@@ -4,7 +4,7 @@
 
 ```
               ┌──────────────────────────────┐
-              │           app.rs             │
+              │           cli.rs             │
               │  CLI (clap) + input routing  │
               └────────────────┬─────────────┘
                                │
@@ -12,9 +12,9 @@
               ▼                                ▼
   ┌─── lint mode ────────────┐   ┌─── scan mode ───────────┐
   │                          │   │                         │
-  │  diff/parser             │   │  Walk directory (rayon) │
+  │  diff.rs                 │   │  Walk directory         │
   │  → engine/lint (3-phase) │   │  → parse each file      │
-  │                          │   │  → validate directives  │
+  │                          │   │  → validate targets     │
   └──────────────────────────┘   └─────────────────────────┘
               │                                │
               └────────────────┬───────────────┘
@@ -28,10 +28,10 @@
                  └──────────────────────────┘
 ```
 
-The CLI has two modes:
+The CLI has two modes. By default it runs both: `--no-lint` only scans and `--no-scan` only lints.
 
-- **Lint mode** (default): takes a unified diff, finds which files changed and where, then validates that all `ThenChange` targets were also modified.
-- **Scan mode** (`-s <dir>`): walks a directory tree and validates directive *syntax* (mismatched pairs, duplicate labels, malformed directives) without needing a diff. Useful as a static check in CI or editors.
+- **Lint mode**: takes a unified diff, finds which files changed and where, then validates that all `ThenChange` targets were also modified.
+- **Scan mode**: walks the current directory, or the one given with `-s`, and validates the directives themselves (mismatched pairs, duplicate labels, malformed directives, targets or labels that don't exist) without needing a diff. Useful as a static check in CI or editors.
 
 Both modes share the directive parsing layer but differ in what they validate.
 
@@ -56,7 +56,13 @@ The key subtlety is cross-reference detection: when two files reference each oth
 
 ## Scan Mode
 
-Single pass: walk directory tree (via `ignore` crate, respects `.gitignore`) → parse each file in parallel → report structural errors (orphan `IfChange` without `ThenChange`, duplicate labels, malformed directives). No diff needed, no cross-file validation.
+Single pass: threads share the walk of the directory tree (`ignore` crate, respects `.gitignore`), and each reads and checks the files it finds. It reports structural errors (orphan `IfChange` without `ThenChange`, duplicate labels, malformed directives) and targets or labels that don't exist.
+
+Files that are the target of a label are parsed once and kept in a cache shared by all threads, because many guards often point to one registry file. Errors are sorted by path, so output doesn't depend on which thread finishes first.
+
+## File Access
+
+Diffs and directives can name any path, and CI runs ifchange on pull requests from strangers. All reads of targets and changed files go through `RepoFiles`, which only opens regular files whose real path is inside the repository. The scan walk doesn't follow links.
 
 ## Key Design Decisions
 
@@ -77,4 +83,4 @@ This maps to the problem's actual dependency structure: validation of a pair dep
 
 A concurrent file cache with lock-free reads for target files avoids redundant I/O without requiring an explicit "collect all targets, then batch-load" step. Parsing, I/O, and validation overlap across the full execution timeline rather than serializing into three discrete stages.
 
-The phased architecture was chosen because the tool runs in 15 to 28ms on 5,000 files, which means the streaming model's advantages are unmeasurable in practice while its implementation complexity (concurrent dependency tracking, cache invalidation, incremental constraint resolution) is very real.
+The phased architecture was chosen because a diff of 1,000 Chromium commits takes 0.09 s, which means the streaming model's latency advantage goes unnoticed in practice, while its implementation complexity (concurrent dependency tracking, cache invalidation, incremental constraint resolution) is very real. What it would improve is memory, which limits the size of diffs (see [Scale limits](SCALE.md)).

@@ -24,6 +24,10 @@ clean:
 perf base='origin/main':
     ./scripts/perf/compare.sh {{base}}
 
+# Needs 12 GB of disk
+scale corpus: build
+    cargo bench --quiet --profile dev --bench compare -- --scale "${CARGO_TARGET_DIR:-target}/release/ifchange" {{quote(invocation_directory() / corpus)}}
+
 perf_criterion:
     ./scripts/perf/bench.sh --bench lint_bench --bench latency_16kloc_bench
 

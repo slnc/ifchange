@@ -242,12 +242,13 @@ repos:
 
 ## Performance
 
-Wall-clock time to lint a 30k-line diff or scan all directives in a synthetic 5000-file repo (21 language types, 12-core x86_64) vs the original TypeScript implementation.
+| | Files | Time | Peak memory |
+|---|--:|--:|--:|
+| Scan Linux | 98,000 | 0.19 s | 111 MB |
+| Scan Chromium | 527,000 | 0.58 s | 110 MB |
+| Lint 1,000 Chromium commits (18 MB diff) | | 0.09 s | 89 MB |
 
-| Mode | Rust | TypeScript | Speedup |
-|------|-----:|----------:|---------:|
-| **Lint** | **~17 ms** | 714 ms | **~42x** |
-| **Scan** | **~34 ms** | 387 ms | **~12x** |
+With 8 threads for the scans, on a Ryzen 9 9950X. By default ifchange scans and lints. With `--no-scan` it only reads changed files and their targets, so its time doesn't depend on the size of the repo. See [Scale limits](docs/SCALE.md) for what grows with what, and [Benchmarks](docs/BENCHMARKS.md) for how we catch regressions.
 
 ## Versioning
 
