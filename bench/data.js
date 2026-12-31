@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798647936557,
+  "lastUpdate": 1798751244105,
   "repoUrl": "https://github.com/slnc/ifchange",
   "entries": {
     "Benchmark": [
@@ -3695,6 +3695,60 @@ window.BENCHMARK_DATA = {
             "name": "scan_5000_files",
             "value": 46614892,
             "range": "± 898717",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "69429+slnc@users.noreply.github.com",
+            "name": "slnc",
+            "username": "slnc"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0c1444f304fb84069443c5143366419408703b55",
+          "message": "ci: stop false performance alarms and fix the SonarCloud gate (#69)\n\n## Why\n\n- The Performance check fails without a slowdown (#68). It compared with\nthe last run on main only, and GitHub's machines differ by up to 2x.\n- SonarCloud's quality gate fails on main: 0% coverage on new code and a\nC for security.\n\n## What\n\n**Performance**\n- Compares each benchmark with its median over the last 10 runs on main\n(`scripts/perf/compare.sh`). The limit stays at 1.75x. Replayed over the\n76 recorded runs, the worst ratio is 1.64x, so no false alarms; a 1.5x\nlimit would have raised 5.\n- The result is in the job summary instead of a PR comment, so the job\nno longer needs write access to PRs.\n\n**SonarCloud coverage**\n- It never received the Rust coverage (97.7% of lines), and it counted\nthe npm test files as untested code. It now gets `lcov.info`, and the\ntest folders are marked as tests.\n- The scan is now a step of the Coverage job, so the coverage runs once\nper PR. The separate SonarQube check on PRs is gone. It wasn't required.\n\n**Security findings**\n- PyPI release: `build` and `hatchling` are installed from a lock file\nwith hashes, without running setup scripts. PRs now build the package\nthe same way, so a bad update fails there instead of halfway through a\nrelease. Before, the job that publishes the package installed whatever\nwas newest.\n- Commitlint: pinned, and installed without running scripts. Renovate\nupdates the pins.\n- Suppressed as false positives, with the reason next to them: the PyPI\nwrapper passing its arguments to the binary, and the missing npm lock\nfile.\n\n`just test_npm` also reported 0 tests on current Node versions. It ran\nthem, but misread the output. It now says 51.\n\n## Verify / Risk\n\n- [x] `scripts/perf/compare_test.sh`, run in the Performance job\n- [x] Built the PyPI package locally from the lock file\n- [ ] After merging: check SonarCloud's gate on main. PRs only analyse\nchanged lines, so the overall result can't be seen here.\n- [ ] Next release: check the PyPI job. Republishing a tag older than\nthis PR fails, because that tag has no lock file.",
+          "timestamp": "2026-12-31T22:05:29+01:00",
+          "tree_id": "8e43c74c9dbfe732dba29c3a92c053f218c2bb63",
+          "url": "https://github.com/slnc/ifchange/commit/0c1444f304fb84069443c5143366419408703b55"
+        },
+        "date": 1798751243431,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "lint_latency_16kloc_diff",
+            "value": 3261939,
+            "range": "± 22200",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_1000_files",
+            "value": 4589147,
+            "range": "± 31948",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_5000_files",
+            "value": 22761893,
+            "range": "± 265952",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_introduce_1600_guards",
+            "value": 2913173,
+            "range": "± 13616",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "scan_5000_files",
+            "value": 25050997,
+            "range": "± 79268",
             "unit": "ns/iter"
           }
         ]
