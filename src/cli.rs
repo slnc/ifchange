@@ -15,6 +15,7 @@ use crate::directive::{
 };
 use crate::engine::{find_repo_root, lint_diff, normalize_path_str, split_target_label};
 use crate::repo_files::RepoFiles;
+use crate::text::{decode_diff, decode_source};
 
 static COLOR_ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -240,17 +241,17 @@ fn repo_files_for_scan(dir: Option<&str>, repo_root: &std::path::Path) -> RepoFi
 /// Read diff text from a file path or stdin.
 fn read_diff(diff_file: Option<&str>) -> Result<String, i32> {
     match diff_file {
-        Some(path) if path != "-" => std::fs::read_to_string(path).map_err(|e| {
+        Some(path) if path != "-" => std::fs::read(path).map(decode_diff).map_err(|e| {
             eprintln!("{} {}", red("Error:"), e);
             2
         }),
         _ => {
-            let mut buf = String::new();
-            std::io::stdin().read_to_string(&mut buf).map_err(|e| {
+            let mut buf = Vec::new();
+            std::io::stdin().read_to_end(&mut buf).map_err(|e| {
                 eprintln!("{} reading stdin: {}", red("Error:"), e);
                 2
             })?;
-            Ok(buf)
+            Ok(decode_diff(buf))
         }
     }
 }
@@ -536,9 +537,12 @@ fn run_scan(dir: &str, verbose: bool, debug: bool, files: &RepoFiles) -> (i32, u
             eprintln!("{}", dim(&format!("Scanning: {}", file_path)));
         }
 
-        let content = match std::fs::read_to_string(path) {
-            Ok(c) => c,
-            Err(_) => return,
+        let Ok(bytes) = std::fs::read(path) else {
+            return;
+        };
+
+        let Some(content) = decode_source(bytes) else {
+            return;
         };
 
         if !content.as_bytes().windows(6).any(|w| {

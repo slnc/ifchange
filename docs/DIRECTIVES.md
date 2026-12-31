@@ -12,6 +12,10 @@ Directives go at the start of a comment line (after optional whitespace). Mentio
 - **File extensions** are case-insensitive. `FOO.CSS`, `foo.css`, `Foo.Css` are all recognized.
 - **File paths and label names** are case-sensitive, matching git and Unix filesystem semantics.
 
+## Encoding
+
+Files are read as UTF-8, and bytes that aren't valid UTF-8 are replaced, which suits encodings such as Latin-1. In Shift-JIS and GBK, the second byte of a character can be a backslash or backtick, which may hide the directives after it. UTF-16 files are skipped as binary.
+
 ## LINT.IfChange
 
 All accepted formats:

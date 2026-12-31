@@ -2,6 +2,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::engine::find_repo_root;
+use crate::text::decode_source;
 
 /// Refuses paths that lead out of the repository. Its content is untrusted in CI:
 /// a link to `/dev/zero` would be read until memory runs out.
@@ -39,7 +40,8 @@ impl RepoFiles {
     }
 
     pub(crate) fn read(&self, path: &Path) -> io::Result<String> {
-        std::fs::read_to_string(self.resolve_file(path)?)
+        let bytes = std::fs::read(self.resolve_file(path)?)?;
+        Ok(decode_source(bytes).unwrap_or_default())
     }
 
     pub(crate) fn check_walk_root(&self, dir: &Path) -> Result<(), String> {
