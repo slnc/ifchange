@@ -3,6 +3,7 @@ use ignore::overrides::OverrideBuilder;
 use ignore::WalkBuilder;
 use is_terminal::IsTerminal;
 use rayon::prelude::*;
+use std::collections::HashMap;
 use std::io::Read;
 use std::process;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -13,7 +14,8 @@ use crate::directive::{
     directives_have_label, parse_directives_from_content, validate_directive_pairing,
     validate_directive_uniqueness,
 };
-use crate::engine::{find_repo_root, lint_diff, normalize_path_str, split_target_label};
+use crate::engine::{find_repo_root, lint_changes, normalize_path_str, split_target_label};
+use crate::model::FileChanges;
 use crate::repo_files::RepoFiles;
 use crate::target_labels::TargetLabels;
 use crate::text::{decode_diff, decode_source};
@@ -257,28 +259,24 @@ fn read_diff(diff_file: Option<&str>) -> Result<String, i32> {
     }
 }
 
-/// Validate that diff text looks like a real unified diff.
-fn validate_diff(diff_text: &str) -> Result<(), i32> {
-    let trimmed = diff_text.trim();
-    if trimmed.is_empty() {
-        return Ok(());
-    }
+fn parse_diff(diff_text: &str) -> Result<HashMap<String, FileChanges>, i32> {
     let changes = parse_changed_lines(diff_text);
-    if changes.is_empty() {
-        let has_valid =
-            trimmed.contains("---") || trimmed.contains("diff --git") || trimmed.contains("index ");
-        if !has_valid {
-            let snippet: String = trimmed.chars().take(100).collect();
-            let snippet = snippet.replace('\n', "\\n");
-            eprintln!(
-                "{} Invalid diff input: no file changes detected (snippet: \"{}...\")",
-                red("Error:"),
-                snippet
-            );
-            return Err(2);
-        }
+    let trimmed = diff_text.trim();
+    let is_diff = !changes.is_empty()
+        || trimmed.is_empty()
+        || ["---", "diff --git", "index "]
+            .iter()
+            .any(|marker| trimmed.contains(marker));
+    if is_diff {
+        return Ok(changes);
     }
-    Ok(())
+    let snippet: String = trimmed.chars().take(100).collect();
+    eprintln!(
+        "{} Invalid diff input: no file changes detected (snippet: \"{}...\")",
+        red("Error:"),
+        snippet.replace('\n', "\\n")
+    );
+    Err(2)
 }
 
 /// Run the lint phase: read diff, validate, lint, and print results.
@@ -289,10 +287,9 @@ fn run_lint_phase(
     debug: bool,
     repo_root: &std::path::Path,
 ) -> Result<(i32, usize), i32> {
-    let diff_text = read_diff(cli.diff_file.as_deref())?;
-    validate_diff(&diff_text)?;
+    let changes = parse_diff(&read_diff(cli.diff_file.as_deref())?)?;
 
-    let result = lint_diff(&diff_text, verbose, debug, &cli.ignore, repo_root);
+    let result = lint_changes(&changes, verbose, debug, &cli.ignore, repo_root);
     let lint_errors = result.messages.len();
 
     if verbose {

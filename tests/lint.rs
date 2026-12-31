@@ -1808,3 +1808,13 @@ fn repairing_malformed_guard_does_not_disable_enforcement() {
     );
     assert!(stderr.contains("target file unchanged"), "{stderr}");
 }
+
+#[test]
+fn library_lints_a_diff_in_text_form() {
+    let dir = TempDir::new().unwrap();
+    let source = "# LINT.IfChange\nA = 1\n# LINT.ThenChange(\"b.py\")\n";
+    write_files(dir.path(), &[("a.py", source), ("b.py", "B = 1\n")]);
+    let diff = make_diff_relative(&[("a.py", "@@ -2 +2 @@\n-A = 0\n+A = 1")]);
+    let result = ifchange::lint_diff(&diff, false, false, &[], dir.path());
+    assert_eq!((result.exit_code, result.pairs_checked), (1, 1));
+}

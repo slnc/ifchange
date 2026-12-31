@@ -315,8 +315,8 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
             .half_size_case
             .map(|half| head.seconds / head_seconds[half]);
         let comparison = Comparison { base, head, growth };
-        let problems = problems(case.name, &comparison);
-        failed |= problems.iter().any(|p| *p == p.to_uppercase());
+        let problems = problems(&comparison);
+        failed |= !problems.is_empty();
         report += &row(case.name, &comparison, &problems);
     }
 

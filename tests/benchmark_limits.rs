@@ -11,21 +11,15 @@ const fn sample(seconds: f64, megabytes: f64) -> Sample {
 const BASE: Sample = sample(1.0, 100.0);
 
 #[rstest]
-#[case::same("any", BASE, None, &[])]
-#[case::noise("any", sample(1.2, 105.0), None, &[])]
-#[case::slower("any", sample(1.3, 100.0), None, &["SLOWER"])]
-#[case::bigger("any", sample(1.0, 115.0), None, &["MORE MEMORY"])]
-#[case::linear("any", BASE, Some(2.1), &[])]
-#[case::squared("any", BASE, Some(3.9), &["QUADRATIC"])]
-#[case::known("lint_registry_2000", BASE, Some(3.9), &["known quadratic"])]
-fn finds_problems(
-    #[case] name: &str,
-    #[case] head: Sample,
-    #[case] growth: Option<f64>,
-    #[case] want: &[&str],
-) {
+#[case::same(BASE, None, &[])]
+#[case::noise(sample(1.2, 105.0), None, &[])]
+#[case::slower(sample(1.3, 100.0), None, &["SLOWER"])]
+#[case::bigger(sample(1.0, 115.0), None, &["MORE MEMORY"])]
+#[case::linear(BASE, Some(2.1), &[])]
+#[case::squared(BASE, Some(3.9), &["QUADRATIC"])]
+fn finds_problems(#[case] head: Sample, #[case] growth: Option<f64>, #[case] want: &[&str]) {
     let base = BASE;
-    assert_eq!(problems(name, &Comparison { base, head, growth }), want);
+    assert_eq!(problems(&Comparison { base, head, growth }), want);
 }
 
 #[test]

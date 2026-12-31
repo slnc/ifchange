@@ -3,6 +3,7 @@ mod index;
 pub mod lint;
 pub(crate) mod resolve;
 
+pub(crate) use lint::lint_changes;
 pub use lint::lint_diff;
 pub use resolve::find_repo_root;
 pub(crate) use resolve::{normalize_path_str, split_target_label};

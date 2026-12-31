@@ -6,6 +6,7 @@ use rayon::prelude::*;
 
 use super::{FileIndex, Pair, TargetLoad};
 use crate::diff::parse_changed_lines;
+use crate::directive::list_labels;
 use crate::engine::ignore::{
     parse_ignore_list, should_ignore_file, should_ignore_if_label, should_ignore_target,
 };
@@ -13,7 +14,7 @@ use crate::engine::index::{
     build_changed_lines_map, index_changed_file, index_target_file, ChangedLines,
 };
 use crate::engine::resolve::format_if_context;
-use crate::model::LintResult;
+use crate::model::{FileChanges, LintResult};
 use crate::repo_files::RepoFiles;
 
 /// Git lists a file under its real path, but a target may lead there through a link.
@@ -65,6 +66,22 @@ pub fn lint_diff(
     ignore_list: &[String],
     repo_root: &Path,
 ) -> LintResult {
+    lint_changes(
+        &parse_changed_lines(diff_text),
+        verbose,
+        debug,
+        ignore_list,
+        repo_root,
+    )
+}
+
+pub(crate) fn lint_changes(
+    changed_files_map: &HashMap<String, FileChanges>,
+    verbose: bool,
+    debug: bool,
+    ignore_list: &[String],
+    repo_root: &Path,
+) -> LintResult {
     let ignore_patterns = parse_ignore_list(ignore_list);
     let mut messages: Vec<String> = Vec::new();
     let mut verbose_messages: Vec<String> = Vec::new();
@@ -72,8 +89,7 @@ pub fn lint_diff(
     let mut pairs_checked: usize = 0;
 
     let files = RepoFiles::new(repo_root);
-    let changed_files_map = parse_changed_lines(diff_text);
-    let changed_lines_map = build_changed_lines_map(&changed_files_map);
+    let changed_lines_map = build_changed_lines_map(changed_files_map);
 
     let changed_files: Vec<String> = changed_files_map
         .keys()
@@ -344,19 +360,10 @@ pub fn lint_diff(
                 Some(idx) => idx,
                 None => continue,
             };
-            let available = if target_index.label_ranges.is_empty() {
-                "none".to_string()
-            } else {
-                target_index
-                    .label_ranges
-                    .keys()
-                    .map(|k| format!("'{}'", k))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-
             match target_index.label_ranges.get(label) {
                 None => {
+                    let available =
+                        list_labels(target_index.label_ranges.keys().map(String::as_str));
                     messages.push(format!(
                         "error: {} -> {}: label '{}' not found (available: {})",
                         if_ctx, p.then_target, label, available
@@ -364,11 +371,7 @@ pub fn lint_diff(
                     error_count += 1;
                 }
                 Some(lr) => {
-                    let in_range = target_cl
-                        .all_lines
-                        .iter()
-                        .any(|&line| line >= lr.start_line && line <= lr.end_line);
-                    if !in_range {
+                    if !target_cl.any_in(lr) {
                         let range = if lr.start_line == lr.end_line {
                             format!(":{}", lr.start_line)
                         } else {
