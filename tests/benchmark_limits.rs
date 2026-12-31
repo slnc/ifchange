@@ -17,7 +17,7 @@ const BASE: Sample = sample(1.0, 100.0);
 #[case::bigger("any", sample(1.0, 115.0), None, &["MORE MEMORY"])]
 #[case::linear("any", BASE, Some(2.1), &[])]
 #[case::squared("any", BASE, Some(3.9), &["QUADRATIC"])]
-#[case::known("scan_registry_600", BASE, Some(3.9), &["known quadratic"])]
+#[case::known("lint_registry_2000", BASE, Some(3.9), &["known quadratic"])]
 fn finds_problems(
     #[case] name: &str,
     #[case] head: Sample,

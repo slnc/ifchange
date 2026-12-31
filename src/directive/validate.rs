@@ -22,6 +22,15 @@ pub fn collect_label_names(directives: &[Directive]) -> Vec<&str> {
         .collect()
 }
 
+pub(crate) fn list_labels<'a>(labels: impl Iterator<Item = &'a str>) -> String {
+    let mut labels: Vec<&str> = labels.collect();
+    if labels.is_empty() {
+        return "none".to_string();
+    }
+    labels.sort_unstable();
+    labels.join(", ")
+}
+
 fn format_ifchange_ctx(label: Option<&str>) -> String {
     match label {
         Some(l) => format!(" after IfChange('{}')", l),

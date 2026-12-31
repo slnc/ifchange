@@ -10,11 +10,12 @@ use std::sync::{Arc, Mutex};
 
 use crate::diff::parse_changed_lines;
 use crate::directive::{
-    collect_label_names, directives_have_label, parse_directives_from_content,
-    validate_directive_pairing, validate_directive_uniqueness,
+    directives_have_label, parse_directives_from_content, validate_directive_pairing,
+    validate_directive_uniqueness,
 };
 use crate::engine::{find_repo_root, lint_diff, normalize_path_str, split_target_label};
 use crate::repo_files::RepoFiles;
+use crate::target_labels::TargetLabels;
 use crate::text::{decode_diff, decode_source};
 
 static COLOR_ENABLED: AtomicBool = AtomicBool::new(false);
@@ -387,17 +388,10 @@ fn validate_thenchange_targets(
     directives: &[crate::model::Directive],
     parent: &std::path::Path,
     files: &RepoFiles,
+    labels: &TargetLabels,
     file_path: &str,
 ) -> Vec<String> {
-    use std::collections::HashMap;
-
     let mut errors = Vec::new();
-    // Cache parsed target files to avoid N+1 reads when multiple directives
-    // reference labels in the same file.
-    let mut target_cache: HashMap<
-        std::path::PathBuf,
-        Result<Vec<crate::model::Directive>, String>,
-    > = HashMap::new();
 
     for d in directives {
         if let crate::model::Directive::ThenChange { line, target } = d {
@@ -446,43 +440,8 @@ fn validate_thenchange_targets(
                     file_path, line, target_name
                 ));
             } else if let Some(label_name) = label {
-                // File exists, check if the referenced label exists in target.
-                // Use cache to avoid re-reading the same file for multiple label refs.
-                let target_directives = target_cache.entry(resolved.clone()).or_insert_with(|| {
-                    let resolved_str = resolved.to_string_lossy().into_owned();
-                    files
-                        .read(&resolved)
-                        .map_err(|e| {
-                            format!(
-                                "error: {}:{}: failed to read '{}': {}",
-                                file_path, line, target_name, e
-                            )
-                        })
-                        .and_then(|content| {
-                            parse_directives_from_content(&content, &resolved_str).map_err(|e| {
-                                format!(
-                                    "error: {}:{}: failed to parse '{}': {}",
-                                    file_path, line, target_name, e
-                                )
-                            })
-                        })
-                });
-                match target_directives {
-                    Ok(ref tds) => {
-                        if !directives_have_label(tds, label_name) {
-                            let available = collect_label_names(tds);
-                            let avail_str = if available.is_empty() {
-                                "none".to_string()
-                            } else {
-                                available.join(", ")
-                            };
-                            errors.push(format!(
-                                "error: {}:{}: label '{}' not found in '{}' (available: {})",
-                                file_path, line, label_name, target_name, avail_str
-                            ));
-                        }
-                    }
-                    Err(err) => errors.push(err.clone()),
+                if let Err(reason) = labels.check(&resolved, target_name, label_name) {
+                    errors.push(format!("error: {file_path}:{line}: {reason}"));
                 }
             }
         }
@@ -495,6 +454,7 @@ fn run_scan(dir: &str, verbose: bool, debug: bool, files: &RepoFiles) -> (i32, u
         eprintln!("{}", red(&error));
         return (1, 1);
     }
+    let labels = TargetLabels::new(files);
     let errors: Arc<Mutex<Vec<String>>> = Arc::default();
     let verbose_lines: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let file_count = AtomicUsize::new(0);
@@ -606,7 +566,7 @@ fn run_scan(dir: &str, verbose: bool, debug: bool, files: &RepoFiles) -> (i32, u
 
                 let parent = path.parent().unwrap_or(std::path::Path::new("."));
                 let target_errors =
-                    validate_thenchange_targets(&directives, parent, files, &file_path);
+                    validate_thenchange_targets(&directives, parent, files, &labels, &file_path);
                 if !target_errors.is_empty() {
                     let mut errs = errors.lock().unwrap();
                     errs.extend(target_errors);
