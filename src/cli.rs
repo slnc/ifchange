@@ -1,10 +1,10 @@
 use clap::Parser;
 use ignore::overrides::OverrideBuilder;
-use ignore::WalkBuilder;
+use ignore::{WalkBuilder, WalkState};
 use is_terminal::IsTerminal;
-use rayon::prelude::*;
 use std::collections::HashMap;
 use std::io::Read;
+use std::path::PathBuf;
 use std::process;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -15,10 +15,13 @@ use crate::directive::{
     validate_directive_uniqueness,
 };
 use crate::engine::{find_repo_root, lint_changes, normalize_path_str, split_target_label};
-use crate::model::FileChanges;
+use crate::model::{Directive, FileChanges};
 use crate::repo_files::RepoFiles;
 use crate::target_labels::TargetLabels;
 use crate::text::{decode_diff, decode_source};
+
+/// Idle walker threads poll each other, so many of them slow scan down.
+const MAX_JOBS: usize = 256;
 
 static COLOR_ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -156,23 +159,17 @@ fn run_inner(
     repo_root: &std::path::Path,
     root_display: Option<&str>,
 ) -> i32 {
-    if cli.jobs > 0 {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(cli.jobs)
-            .build_global()
-            .ok();
-    }
+    let jobs = if cli.jobs > 0 {
+        cli.jobs.min(MAX_JOBS)
+    } else {
+        std::thread::available_parallelism().map_or(1, usize::from)
+    };
 
     if verbose {
-        let n = if cli.jobs > 0 {
-            cli.jobs
-        } else {
-            rayon::current_num_threads()
-        };
         if let Some(rd) = root_display {
-            eprintln!("{}", dim(&format!("root: {} | jobs: {}", rd, n)));
+            eprintln!("{}", dim(&format!("root: {} | jobs: {}", rd, jobs)));
         } else {
-            eprintln!("{}", dim(&format!("jobs: {}", n)));
+            eprintln!("{}", dim(&format!("jobs: {}", jobs)));
         }
         if debug {
             eprintln!();
@@ -186,12 +183,16 @@ fn run_inner(
     if !cli.no_scan {
         let scan_dir = cli.scan.as_deref().unwrap_or(".");
         let files = repo_files_for_scan(cli.scan.as_deref(), repo_root);
-        let (scan_exit, scan_err_count) = run_scan(scan_dir, verbose, debug, &files);
+        let (scan_exit, scan_err_count) = run_scan(scan_dir, jobs, verbose, debug, &files);
         scan_errors = scan_err_count;
         exit_code = exit_code.max(scan_exit);
     }
 
     if !cli.no_lint {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(jobs)
+            .build_global()
+            .ok();
         let (lint_exit, lint_err_count) = match run_lint_phase(&cli, verbose, debug, repo_root) {
             Ok(result) => result,
             Err(fatal) => return fatal,
@@ -382,7 +383,7 @@ fn print_error_summary(scan_errors: usize, lint_errors: usize) {
 }
 
 fn validate_thenchange_targets(
-    directives: &[crate::model::Directive],
+    directives: &[Directive],
     parent: &std::path::Path,
     files: &RepoFiles,
     labels: &TargetLabels,
@@ -391,7 +392,7 @@ fn validate_thenchange_targets(
     let mut errors = Vec::new();
 
     for d in directives {
-        if let crate::model::Directive::ThenChange { line, target } = d {
+        if let Directive::ThenChange { line, target } = d {
             let (target_name, label) = split_target_label(target);
 
             // Self-reference: validate label exists in own file
@@ -446,159 +447,155 @@ fn validate_thenchange_targets(
     errors
 }
 
-fn run_scan(dir: &str, verbose: bool, debug: bool, files: &RepoFiles) -> (i32, usize) {
+#[derive(Default)]
+struct FileReport {
+    pairs: usize,
+    labels: usize,
+    errors: Vec<String>,
+}
+
+impl FileReport {
+    fn summary(&self) -> Option<String> {
+        let parts: Vec<String> = [(self.pairs, "pair"), (self.labels, "label")]
+            .into_iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, noun)| format!("{count} {noun}{}", if count == 1 { "" } else { "s" }))
+            .collect();
+        (!parts.is_empty()).then(|| parts.join(", "))
+    }
+}
+
+/// Returns `None` if the file has no directives.
+fn check_file(
+    path: &std::path::Path,
+    files: &RepoFiles,
+    labels: &TargetLabels,
+) -> Option<FileReport> {
+    let content = decode_source(std::fs::read(path).ok()?)?;
+    let has_directives = content.as_bytes().windows(6).any(|w| {
+        w[..5].eq_ignore_ascii_case(b"LINT.") && matches!(w[5] | 0x20, b'i' | b't' | b'l' | b'e')
+    });
+    if !has_directives {
+        return None;
+    }
+
+    let file_path = path.to_string_lossy();
+    let directives = match parse_directives_from_content(&content, &file_path) {
+        Ok(directives) => directives,
+        Err(error) => {
+            return Some(FileReport {
+                errors: vec![error.to_string()],
+                ..FileReport::default()
+            });
+        }
+    };
+    let count = |is_kind: fn(&Directive) -> bool| directives.iter().filter(|d| is_kind(d)).count();
+    let parent = path.parent().unwrap_or(std::path::Path::new("."));
+    let mut errors = validate_directive_uniqueness(&directives, &file_path);
+    errors.extend(validate_directive_pairing(&directives, &file_path));
+    errors.extend(validate_thenchange_targets(
+        &directives,
+        parent,
+        files,
+        labels,
+        &file_path,
+    ));
+    Some(FileReport {
+        pairs: count(|d| matches!(d, Directive::IfChange { .. })),
+        labels: count(|d| matches!(d, Directive::Label { .. })),
+        errors,
+    })
+}
+
+fn run_scan(dir: &str, jobs: usize, verbose: bool, debug: bool, files: &RepoFiles) -> (i32, usize) {
     if let Err(error) = files.check_walk_root(std::path::Path::new(dir)) {
         eprintln!("{}", red(&error));
         return (1, 1);
     }
     let labels = TargetLabels::new(files);
-    let errors: Arc<Mutex<Vec<String>>> = Arc::default();
-    let verbose_lines: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    let file_count = AtomicUsize::new(0);
-    let directive_pair_count = AtomicUsize::new(0);
-    let label_count = AtomicUsize::new(0);
+    let walked_count = AtomicUsize::new(0);
+    let reports: Mutex<Vec<(PathBuf, FileReport)>> = Mutex::default();
+    let refused: Arc<Mutex<Vec<(PathBuf, String)>>> = Arc::default();
 
     let overrides = OverrideBuilder::new(dir)
         .add("!.git")
         .expect("valid glob")
         .build()
         .expect("valid overrides");
-    let entries: Vec<_> = WalkBuilder::new(dir)
+    let walker = WalkBuilder::new(dir)
         .hidden(false)
         .overrides(overrides)
         .filter_entry({
             let files = files.clone();
-            let errors = Arc::clone(&errors);
+            let refused = Arc::clone(&refused);
             move |entry| {
                 if entry.file_type().is_some_and(|ft| ft.is_dir()) {
                     if let Err(error) = files.check_ignore_files(entry.path()) {
-                        errors.lock().unwrap().push(error);
+                        refused
+                            .lock()
+                            .unwrap()
+                            .push((entry.path().to_path_buf(), error));
                         return false;
                     }
                 }
                 true
             }
         })
-        .build()
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.file_type().is_some_and(|ft| ft.is_file()))
-        .collect();
+        .threads(jobs)
+        .build_parallel();
 
-    let walked_count = entries.len();
-
-    entries.par_iter().for_each(|entry| {
-        let path = entry.path();
-        let file_path = path.to_string_lossy().to_string();
-
-        if debug {
-            eprintln!("{}", dim(&format!("Scanning: {}", file_path)));
-        }
-
-        let Ok(bytes) = std::fs::read(path) else {
-            return;
-        };
-
-        let Some(content) = decode_source(bytes) else {
-            return;
-        };
-
-        if !content.as_bytes().windows(6).any(|w| {
-            w[..5].eq_ignore_ascii_case(b"LINT.")
-                && matches!(w[5] | 0x20, b'i' | b't' | b'l' | b'e')
-        }) {
-            return;
-        }
-
-        file_count.fetch_add(1, Ordering::Relaxed);
-
-        match parse_directives_from_content(&content, &file_path) {
-            Ok(directives) => {
-                let pair_count = directives
-                    .iter()
-                    .filter(|d| matches!(d, crate::model::Directive::IfChange { .. }))
-                    .count();
-                let lbl_count = directives
-                    .iter()
-                    .filter(|d| matches!(d, crate::model::Directive::Label { .. }))
-                    .count();
-                directive_pair_count.fetch_add(pair_count, Ordering::Relaxed);
-                label_count.fetch_add(lbl_count, Ordering::Relaxed);
-
-                if verbose && (pair_count > 0 || lbl_count > 0) {
-                    let mut parts = Vec::new();
-                    if pair_count > 0 {
-                        parts.push(format!(
-                            "{} {}",
-                            pair_count,
-                            if pair_count == 1 { "pair" } else { "pairs" }
-                        ));
-                    }
-                    if lbl_count > 0 {
-                        parts.push(format!(
-                            "{} {}",
-                            lbl_count,
-                            if lbl_count == 1 { "label" } else { "labels" }
-                        ));
-                    }
-                    verbose_lines.lock().unwrap().push(format!(
-                        "  {}: {}",
-                        file_path,
-                        parts.join(", ")
-                    ));
+    walker.run(|| {
+        Box::new(|entry| {
+            let Ok(entry) = entry else {
+                return WalkState::Continue;
+            };
+            if entry.file_type().is_some_and(|ft| ft.is_file()) {
+                walked_count.fetch_add(1, Ordering::Relaxed);
+                if debug {
+                    let line = format!("Scanning: {}", entry.path().display());
+                    eprintln!("{}", dim(&line));
                 }
-
-                let dup_errors = validate_directive_uniqueness(&directives, &file_path);
-                if !dup_errors.is_empty() {
-                    let mut errs = errors.lock().unwrap();
-                    for err in dup_errors {
-                        errs.push(err);
-                    }
-                }
-
-                let pairing_errors = validate_directive_pairing(&directives, &file_path);
-                if !pairing_errors.is_empty() {
-                    let mut errs = errors.lock().unwrap();
-                    errs.extend(pairing_errors);
-                }
-
-                let parent = path.parent().unwrap_or(std::path::Path::new("."));
-                let target_errors =
-                    validate_thenchange_targets(&directives, parent, files, &labels, &file_path);
-                if !target_errors.is_empty() {
-                    let mut errs = errors.lock().unwrap();
-                    errs.extend(target_errors);
+                if let Some(report) = check_file(entry.path(), files, &labels) {
+                    reports.lock().unwrap().push((entry.into_path(), report));
                 }
             }
-            Err(e) => {
-                errors.lock().unwrap().push(e.to_string());
-            }
-        }
+            WalkState::Continue
+        })
     });
 
-    let errors = std::mem::take(&mut *errors.lock().unwrap());
-    let mut verbose_lines = verbose_lines.into_inner().unwrap();
-    verbose_lines.sort();
+    let mut reports = reports.into_inner().unwrap();
+    reports.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+    let mut errors: Vec<(&PathBuf, &String)> = Vec::new();
+    let refused = refused.lock().unwrap();
+    errors.extend(refused.iter().map(|(path, error)| (path, error)));
+    for (path, report) in &reports {
+        errors.extend(report.errors.iter().map(|error| (path, error)));
+    }
+    errors.sort_by_key(|(path, _)| *path);
     let err_count = errors.len();
 
     if verbose {
         eprintln!();
-        let files = file_count.load(Ordering::Relaxed);
-        let pairs = directive_pair_count.load(Ordering::Relaxed);
-        let labels = label_count.load(Ordering::Relaxed);
+        let pairs: usize = reports.iter().map(|(_, report)| report.pairs).sum();
+        let labels: usize = reports.iter().map(|(_, report)| report.labels).sum();
         let header = format!(
             "Scan summary: {} files walked ({} with directives), {} directive {}, {} {}",
-            walked_count,
-            files,
+            walked_count.into_inner(),
+            reports.len(),
             pairs,
             if pairs == 1 { "pair" } else { "pairs" },
             labels,
             if labels == 1 { "label" } else { "labels" },
         );
 
-        if !verbose_lines.is_empty() {
+        let mut summaries = reports
+            .iter()
+            .filter_map(|(path, report)| Some((path.display(), report.summary()?)))
+            .peekable();
+        if summaries.peek().is_some() {
             eprintln!("{}", dim("Files with directives:"));
-            for line in &verbose_lines {
-                eprintln!("{}", dim(line));
+            for (path, summary) in summaries {
+                eprintln!("{}", dim(&format!("  {path}: {summary}")));
             }
             eprintln!();
         }
@@ -619,8 +616,8 @@ fn run_scan(dir: &str, verbose: bool, debug: bool, files: &RepoFiles) -> (i32, u
     if verbose && !errors.is_empty() {
         eprintln!();
     }
-    for err in &errors {
-        eprintln!("{}", red(err));
+    for (_, error) in &errors {
+        eprintln!("{}", red(error));
     }
 
     let exit_code = if errors.is_empty() { 0 } else { 1 };

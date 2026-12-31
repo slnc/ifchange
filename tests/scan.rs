@@ -942,3 +942,20 @@ fn scan_uses_the_comment_syntax_of_the_name_a_target_is_referred_by() {
     assert!(stderr.contains("a.py:4: label 'x' not found in '/t.py' (available: none)"));
     assert!(!stderr.contains("a.py:2"), "stderr: {stderr}");
 }
+
+#[test]
+fn scan_reports_errors_in_path_order() {
+    let dir = TempDir::new().unwrap();
+    let guards = "# LINT.IfChange\n# LINT.ThenChange(/missing.py)\n".repeat(2);
+    for i in 10..60 {
+        let name = format!("d{}/f{i}.py", i % 7);
+        write_files(dir.path(), &[(name.as_str(), guards.as_str())]);
+    }
+    let (_, _, stderr) = run_scan_in_repo(dir.path(), &["--no-lint", "-j", "8"]);
+    let errors: Vec<&str> = stderr
+        .lines()
+        .filter(|line| line.contains("missing.py"))
+        .collect();
+    assert_eq!(errors.len(), 100, "stderr: {stderr}");
+    assert!(errors.windows(2).all(|pair| pair[0] < pair[1]), "{stderr}");
+}
