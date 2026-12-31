@@ -48,6 +48,8 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: ./.github/actions/coverage
+
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9
         env:
