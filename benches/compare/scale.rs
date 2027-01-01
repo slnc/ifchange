@@ -91,7 +91,7 @@ fn report<const N: usize>(
 ) -> Result<(), Box<dyn Error>> {
     let arguments = args(arguments);
     let samples = (0..RUNS)
-        .map(|_| run(binary, &arguments, dir, &[0, 1]))
+        .map(|_| run(binary, &arguments, dir, false, &[0, 1]))
         .collect::<Result<Vec<_>, _>>()?;
     let summary = summarize(&samples);
     println!(
