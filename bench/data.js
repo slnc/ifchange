@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798824870955,
+  "lastUpdate": 1798828302773,
   "repoUrl": "https://github.com/slnc/ifchange",
   "entries": {
     "Benchmark": [
@@ -3803,6 +3803,60 @@ window.BENCHMARK_DATA = {
             "name": "scan_5000_files",
             "value": 24977696,
             "range": "± 393159",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "69429+slnc@users.noreply.github.com",
+            "name": "slnc",
+            "username": "slnc"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "033815a0cf6cc1267e10b7c00b95b89583e5ffbd",
+          "message": "ci: start tests without waiting for lint (#81)\n\n## Why\n\nPushing a stack of PRs sometimes showed a failed check on a PR where\neverything passed. GitHub starts a second CI run when the base of a\nstacked PR moves, which cancels the first. The test job was still\nwaiting for lint then, so its matrix had not expanded, and the cancelled\ncheck was literally named `Test (${{ matrix.os }})`. No later run has a\ncheck with that name, so the failure stayed until somebody reran the\ncancelled run.\n\n## What\n\nTests no longer wait for lint, so their checks have their real names\nfrom the start and the next run replaces them. The second run is kept,\nbecause it tests against the new base.\n\nTests also start about 20 seconds sooner. The price is that they run\neven when lint fails.\n\n## Verify\n\n- [x] `actionlint`\n- [x] A cancelled run of this PR left checks with their real names (run\n53175891274)",
+          "timestamp": "2027-01-01T19:29:48+01:00",
+          "tree_id": "8ae6561678c14b0f32fe87500f1683f8cb5b11e4",
+          "url": "https://github.com/slnc/ifchange/commit/033815a0cf6cc1267e10b7c00b95b89583e5ffbd"
+        },
+        "date": 1798828302178,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "lint_latency_16kloc_diff",
+            "value": 2428953,
+            "range": "± 44325",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_1000_files",
+            "value": 4372340,
+            "range": "± 136016",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_5000_files",
+            "value": 22723309,
+            "range": "± 1128956",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_introduce_1600_guards",
+            "value": 2367604,
+            "range": "± 45706",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "scan_5000_files",
+            "value": 33702553,
+            "range": "± 764450",
             "unit": "ns/iter"
           }
         ]
