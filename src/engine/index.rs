@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use super::{ChangedFileOutcome, FileIndex, Pair, TargetLoad};
 use crate::directive::{
@@ -14,44 +15,44 @@ use crate::repo_files::RepoFiles;
 pub(super) struct ChangedLines {
     /// New-file lines where additions occurred (exact positions).
     pub(super) addition_lines: Vec<usize>,
-    /// New-file lines where removals occurred (gap positions), sorted and deduped.
-    pub(super) removal_lines: Vec<usize>,
     /// Ordered removed-line contents grouped by new-file gap position.
     /// Each entry maps a gap position to the list of removed line texts in
     /// old-file order.  Combined with a directive-detection function this lets
     /// boundary checks determine which side of a directive rewrite a deletion
     /// came from (before the block vs inside the block).
     pub(super) removal_line_details: HashMap<usize, Vec<String>>,
-    /// Union of addition_lines and removal_lines, sorted and deduped.
+    /// Sorted, for binary search.
     pub(super) all_lines: Vec<usize>,
 }
 
+fn has_line_in(sorted_lines: &[usize], range: Range<usize>) -> bool {
+    sorted_lines
+        .get(sorted_lines.partition_point(|&line| line < range.start))
+        .is_some_and(|&line| line < range.end)
+}
+
 impl ChangedLines {
+    pub(super) fn any_in(&self, range: &LineRange) -> bool {
+        has_line_in(&self.all_lines, range.start_line..range.end_line + 1)
+    }
+
     pub(super) fn triggers_pair(&self, p: &Pair) -> bool {
         // Directive edits are metadata. Deletions use new-file gap positions,
         // so a boundary rewrite can collapse both inside and outside removals
         // onto the same line; their old-file order determines which side changed.
-        let if_line_replaced = self.addition_lines.contains(&p.if_line);
-        let then_line_replaced = self.addition_lines.contains(&p.then_line);
-        self.addition_lines
-            .iter()
-            .any(|&line| line > p.if_line && line < p.then_line)
-            || self.removal_lines.iter().any(|&line| {
-                if line == p.if_line {
-                    if_line_replaced
-                        && self.removal_count_at(line) > 1
-                        && self.has_content_removal_after_directive(line)
-                } else if line == p.then_line {
-                    if then_line_replaced {
-                        self.removal_count_at(line) > 1
-                            && self.has_content_removal_before_directive(line)
-                    } else {
-                        true
-                    }
-                } else {
-                    line > p.if_line && line < p.then_line
+        let replaced = |line| self.addition_lines.binary_search(&line).is_ok();
+        let body = p.if_line + 1..p.then_line;
+        has_line_in(&self.all_lines, body)
+            || (replaced(p.if_line)
+                && self.removal_count_at(p.if_line) > 1
+                && self.has_content_removal_after_directive(p.if_line))
+            || match self.removal_count_at(p.then_line) {
+                0 => false,
+                removed if replaced(p.then_line) => {
+                    removed > 1 && self.has_content_removal_before_directive(p.then_line)
                 }
-            })
+                _ => true,
+            }
     }
 
     /// How many raw removal lines map to the given gap position.
@@ -138,12 +139,8 @@ pub(super) fn build_changed_lines_map(
                     .push(content.clone());
             }
 
-            let mut removal_lines: Vec<usize> = removal_line_details.keys().copied().collect();
-            removal_lines.sort_unstable();
-
-            let mut all_lines = Vec::with_capacity(addition_lines.len() + removal_lines.len());
-            all_lines.extend(&addition_lines);
-            all_lines.extend(&removal_lines);
+            let mut all_lines = addition_lines.clone();
+            all_lines.extend(removal_line_details.keys());
             all_lines.sort_unstable();
             all_lines.dedup();
 
@@ -151,7 +148,6 @@ pub(super) fn build_changed_lines_map(
                 file.clone(),
                 ChangedLines {
                     addition_lines,
-                    removal_lines,
                     removal_line_details,
                     all_lines,
                 },
@@ -454,7 +450,20 @@ mod tests {
         let result = build_changed_lines_map(&map);
         assert_eq!(result["a.ts"].all_lines, vec![2, 3]);
         assert_eq!(result["a.ts"].addition_lines, vec![2, 3]);
-        assert_eq!(result["a.ts"].removal_lines, vec![2]);
+    }
+
+    #[test]
+    fn has_line_in_finds_only_lines_of_the_range() {
+        for (range, want) in [
+            (1..3, true),
+            (2..2, false),
+            (3..9, false),
+            (4..7, false),
+            (9..10, true),
+            (10..12, false),
+        ] {
+            assert_eq!(has_line_in(&[2, 9], range.clone()), want, "{range:?}");
+        }
     }
 
     #[test]
