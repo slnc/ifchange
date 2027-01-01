@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::path::Path;
 
 use rayon::prelude::*;
@@ -8,9 +9,53 @@ use crate::diff::parse_changed_lines;
 use crate::engine::ignore::{
     parse_ignore_list, should_ignore_file, should_ignore_if_label, should_ignore_target,
 };
-use crate::engine::index::{build_changed_lines_map, index_changed_file, index_target_file};
+use crate::engine::index::{
+    build_changed_lines_map, index_changed_file, index_target_file, ChangedLines,
+};
 use crate::engine::resolve::format_if_context;
 use crate::model::LintResult;
+
+/// Git lists a file under its real path, but a target may lead there through a link.
+fn follow_links(
+    pairs: &mut [Pair],
+    changed_lines_map: &HashMap<String, ChangedLines>,
+    repo_root: &Path,
+) {
+    let real_root = repo_root.canonicalize().ok();
+    let mut real_paths: HashMap<String, Option<String>> = HashMap::new();
+    for pair in pairs {
+        if changed_lines_map.contains_key(&pair.then_target_path)
+            || !changed_lines_map[&pair.file].triggers_pair(pair)
+        {
+            continue;
+        }
+        let target = &mut pair.then_target_path;
+        let real = real_paths.entry(target.clone()).or_insert_with(|| {
+            if pair.is_dir_target && changed_lines_map.keys().any(|k| k.starts_with(&*target)) {
+                return None;
+            }
+            let real = repo_root.join(&*target).canonicalize().ok()?;
+            let mut parts: Vec<_> = real
+                .strip_prefix(real_root.as_ref()?)
+                .ok()?
+                .iter()
+                .map(OsStr::to_string_lossy)
+                .collect();
+            if parts.is_empty() {
+                return None;
+            }
+            if pair.is_dir_target {
+                parts.push("".into());
+            }
+            Some(parts.join("/"))
+        });
+        if let Some(real) = real {
+            if pair.is_dir_target || changed_lines_map.contains_key(real) {
+                target.clone_from(real);
+            }
+        }
+    }
+}
 
 pub fn lint_diff(
     diff_text: &str,
@@ -136,6 +181,8 @@ pub fn lint_diff(
         ));
         error_count += 1;
     }
+
+    follow_links(&mut pairs, &changed_lines_map, repo_root);
 
     let target_files: HashSet<&str> = pairs
         .iter()
