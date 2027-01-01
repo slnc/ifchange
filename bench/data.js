@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798828302773,
+  "lastUpdate": 1798829454113,
   "repoUrl": "https://github.com/slnc/ifchange",
   "entries": {
     "Benchmark": [
@@ -3857,6 +3857,60 @@ window.BENCHMARK_DATA = {
             "name": "scan_5000_files",
             "value": 33702553,
             "range": "± 764450",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "69429+slnc@users.noreply.github.com",
+            "name": "slnc",
+            "username": "slnc"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f4027838ae1015ee7fce5c86c1a2bde80b0983e8",
+          "message": "fix: find changed targets behind symbolic links (#83)\n\n## Why\n\nA target that leads through a symbolic link always failed. With\n`app/plugins` linked to `app/android/plugins`,\n`LINT.ThenChange(/app/plugins/v.js)` said \"target file unchanged\" even\nwhen the file was updated: git lists it as `app/android/plugins/v.js`.\n\n## What\n\nIf a target isn't in the diff, lint resolves the links in its path and\nlooks for the real file. This works for files, labels and directories,\nand only inside the repo.\n\nLint only: scan already follows links.\n\n## Cost\n\nOne path lookup per distinct target that a triggered guard refers to and\nthe diff doesn't list. A directory target that already has a changed\nfile under it needs no lookup, and the contents of directories are never\nread. With 400 changed files and 400 such targets, lint takes 1.5 ms\nlonger (6.2 to 7.7 ms). If all targets are in the diff, or no guard is\ntriggered, it takes the same time as before.\n\n## Verify\n\n- [x] `tests/linked_targets.rs`: 11 cases, including forgotten targets\nand links out of the repo, which still fail\n- [x] Checked by hand with a linked directory: passes when every file is\nupdated, fails when one is forgotten\n\n## Limits\n\n- Pointing a link somewhere else doesn't count as a change of the files\nbehind it.\n- A label can't be checked when the link itself is in the diff.\n- If a directory target contains links, changes to the files behind\nthose links don't count.",
+          "timestamp": "2027-01-01T19:48:54+01:00",
+          "tree_id": "6db87591701eaa2790ad1f569a1216815ddb0f96",
+          "url": "https://github.com/slnc/ifchange/commit/f4027838ae1015ee7fce5c86c1a2bde80b0983e8"
+        },
+        "date": 1798829453462,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "lint_latency_16kloc_diff",
+            "value": 3483892,
+            "range": "± 140283",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_1000_files",
+            "value": 6152143,
+            "range": "± 201144",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_5000_files",
+            "value": 33650970,
+            "range": "± 868230",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_introduce_1600_guards",
+            "value": 3455558,
+            "range": "± 29444",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "scan_5000_files",
+            "value": 48382667,
+            "range": "± 397714",
             "unit": "ns/iter"
           }
         ]
