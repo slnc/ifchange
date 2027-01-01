@@ -6,13 +6,14 @@
   "timezone": "UTC",
   "packageRules": [
     {
-      "description": "Group all non-security dependency updates weekly with minimum release age",
+      "description": "Group all non-security dependency updates monthly with minimum release age",
       "matchPackageNames": ["*"],
       "groupName": "all non-security dependencies",
-      "minimumReleaseAge": "4 days",
-      "schedule": ["on monday"]
+      "minimumReleaseAge": "14 days",
+      "schedule": ["* * 1-3 * *"]
     }
   ],
+  "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
     "enabled": true,
     "schedule": ["at any time"]
