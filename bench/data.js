@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798840218598,
+  "lastUpdate": 1798840899248,
   "repoUrl": "https://github.com/slnc/ifchange",
   "entries": {
     "Benchmark": [
@@ -4037,6 +4037,42 @@ window.BENCHMARK_DATA = {
             "name": "lint_introduce_1600_guards",
             "value": 4446782,
             "range": "± 26493",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "264827662+slnc-renovate-ci[bot]@users.noreply.github.com",
+            "name": "slnc-renovate-ci[bot]",
+            "username": "slnc-renovate-ci[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "87b1e870105dddceafca02e9d231a4dc1d09ee2a",
+          "message": "chore(main): release 0.3.4 (#84)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n## [0.3.4](https://github.com/slnc/ifchange/compare/v0.3.3...v0.3.4)\n(2027-01-01)\n\n\n### Bug Fixes\n\n* check diffs and files that are not UTF-8\n([#72](https://github.com/slnc/ifchange/issues/72))\n([c246b13](https://github.com/slnc/ifchange/commit/c246b13e803763d1cf0cbbdc1ba74e34ac7350d5))\n* confine reads to regular files in the repo\n([#71](https://github.com/slnc/ifchange/issues/71))\n([a0612da](https://github.com/slnc/ifchange/commit/a0612da03ba690748b5f550b4a320d730a191b00))\n* count changed binary files as changed targets\n([#79](https://github.com/slnc/ifchange/issues/79))\n([2dc9451](https://github.com/slnc/ifchange/commit/2dc945109e8eefb84631f4793e6695bb0c3d1b84))\n* find changed targets behind symbolic links\n([#83](https://github.com/slnc/ifchange/issues/83))\n([f402783](https://github.com/slnc/ifchange/commit/f4027838ae1015ee7fce5c86c1a2bde80b0983e8))\n* require Rust 1.88, which the dependencies need\n([#80](https://github.com/slnc/ifchange/issues/80))\n([4133458](https://github.com/slnc/ifchange/commit/413345812d128dd8cfa8e3dccca3d78754325129))\n\n\n### Performance\n\n* make lint label checks linear\n([#75](https://github.com/slnc/ifchange/issues/75))\n([b0b6107](https://github.com/slnc/ifchange/commit/b0b6107e640d44428adbab503ac39632453d0bbf))\n* parse each scan target once\n([#74](https://github.com/slnc/ifchange/issues/74))\n([2ec0b9b](https://github.com/slnc/ifchange/commit/2ec0b9b039cb0d1146b0a9f92b88b6bdc030b9ce))\n* walk directories in parallel\n([#76](https://github.com/slnc/ifchange/issues/76))\n([bee6f77](https://github.com/slnc/ifchange/commit/bee6f77c0ca0cc9751a2868e8ac194e6ea04ee6e))\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: slnc-renovate-ci[bot] <264827662+slnc-renovate-ci[bot]@users.noreply.github.com>",
+          "timestamp": "2027-01-01T23:00:16+01:00",
+          "tree_id": "74dc92c6130956296058ab40e04a11c59f492daf",
+          "url": "https://github.com/slnc/ifchange/commit/87b1e870105dddceafca02e9d231a4dc1d09ee2a"
+        },
+        "date": 1798840898932,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "lint_latency_16kloc_diff",
+            "value": 4394631,
+            "range": "± 84113",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_introduce_1600_guards",
+            "value": 4442674,
+            "range": "± 37796",
             "unit": "ns/iter"
           }
         ]
