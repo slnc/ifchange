@@ -26,6 +26,3 @@ After each merge, two Criterion benchmarks of the lint engine (`just perf_criter
 | Lint time against repo size | It has no effect: with `--no-scan` only changed files and their targets are read. The same diff took 2.6 ms in Chromium and in a repo with 15 files. |
 | Many guards in one file | Quadratic, but a diff that edits 32,000 guards of one file takes 1.4 s. |
 | Directory targets | Each one goes through all changed files: 4,000 of them with 4,000 changed files take less than 0.3 s. |
-| Cold disk cache | Measures the disk. |
-| `git diff` | Not ours, though it usually takes longer than lint on large diffs. |
-| Other tools | A comparison is out of date with their next release. |
