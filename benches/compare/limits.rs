@@ -1,7 +1,7 @@
 const MAX_TIME_RATIO: f64 = 1.25;
 const MAX_MEMORY_RATIO: f64 = 1.10;
 const MAX_GROWTH: f64 = 2.5;
-const KNOWN_QUADRATIC: [&str; 2] = ["scan_registry_600", "lint_registry_2000"];
+const KNOWN_QUADRATIC: [&str; 1] = ["lint_registry_2000"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample {

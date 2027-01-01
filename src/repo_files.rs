@@ -77,6 +77,10 @@ impl RepoFiles {
         Ok(())
     }
 
+    pub(crate) fn relative<'a>(&self, resolved: &'a Path) -> &'a Path {
+        resolved.strip_prefix(&self.boundary).unwrap_or(resolved)
+    }
+
     fn resolve_file(&self, path: &Path) -> io::Result<PathBuf> {
         regular_file(self.resolve(path)?)
     }

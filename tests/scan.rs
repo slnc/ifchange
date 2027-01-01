@@ -582,7 +582,7 @@ fn scan_missing_label_in_existing_target() {
             ),
             (
                 "b.py",
-                "# LINT.Label(\"present\")\nstuff\n# LINT.EndLabel\n",
+                "# LINT.Label(\"b\")\n# LINT.EndLabel\n# LINT.Label(\"a\")\n# LINT.EndLabel\n",
             ),
         ],
     );
@@ -593,8 +593,8 @@ fn scan_missing_label_in_existing_target() {
         stderr
     );
     assert!(
-        stderr.contains("missing"),
-        "error should mention missing label, stderr: {}",
+        stderr.contains("label 'missing' not found in 'b.py' (available: a, b)"),
+        "error should list the labels in order, stderr: {}",
         stderr
     );
 }
@@ -882,4 +882,63 @@ fn scan_directory_target_with_label_rejected() {
         "error should mention labels not supported for dir targets, stderr: {}",
         stderr
     );
+}
+
+#[test]
+fn scan_reports_every_reference_to_a_broken_target_at_its_own_line() {
+    let dir = TempDir::new().unwrap();
+    let guards = "# LINT.IfChange\n# LINT.ThenChange(\"/t.py#a\")\n".repeat(2);
+    write_files(
+        dir.path(),
+        &[
+            ("a.py", guards.as_str()),
+            ("sub/b.py", guards.as_str()),
+            ("t.py", "# LINT.ThenChange(\n"),
+        ],
+    );
+    let (_, _, stderr) = run_scan_in_repo(dir.path(), &["--no-lint"]);
+    for source in ["a.py:2", "a.py:4", "b.py:2", "b.py:4"] {
+        let want = format!("{source}: failed to check '/t.py': Malformed LINT.ThenChange");
+        assert_eq!(stderr.matches(&want).count(), 1, "{want}, stderr: {stderr}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn scan_names_a_broken_link_target_by_the_path_of_the_link() {
+    let dir = TempDir::new().unwrap();
+    write_files(
+        dir.path(),
+        &[
+            (
+                "a.py",
+                "# LINT.IfChange\n# LINT.ThenChange(/links/t.py#x)\n",
+            ),
+            ("data/t.sql", "# LINT.ThenChange(\n"),
+            ("links/.keep", ""),
+        ],
+    );
+    std::os::unix::fs::symlink("../data/t.sql", dir.path().join("links/t.py")).unwrap();
+    let (_, _, stderr) = run_scan_in_repo(dir.path(), &["--no-lint"]);
+    let want = "a.py:2: failed to check '/links/t.py': Malformed LINT.ThenChange";
+    assert!(stderr.contains(want), "stderr: {stderr}");
+    assert!(stderr.contains(" links/t.py:1"), "stderr: {stderr}");
+}
+
+#[cfg(unix)]
+#[test]
+fn scan_uses_the_comment_syntax_of_the_name_a_target_is_referred_by() {
+    let dir = TempDir::new().unwrap();
+    write_files(
+        dir.path(),
+        &[
+            ("a.py", "# LINT.IfChange\n# LINT.ThenChange(\"/t.sql#x\")\n# LINT.IfChange\n# LINT.ThenChange(\"/t.py#x\")\n"),
+            ("t.sql", "-- LINT.Label(\"x\")\n-- LINT.EndLabel\n"),
+        ],
+    );
+    std::os::unix::fs::symlink("t.sql", dir.path().join("t.py")).unwrap();
+    let (code, _, stderr) = run_scan_in_repo(dir.path(), &["--no-lint"]);
+    assert_eq!(code, 1, "stderr: {stderr}");
+    assert!(stderr.contains("a.py:4: label 'x' not found in '/t.py' (available: none)"));
+    assert!(!stderr.contains("a.py:2"), "stderr: {stderr}");
 }
