@@ -35,7 +35,9 @@
           "jsonpath": "$.optionalDependencies['@slnc/ifchange-win32-x64']"
         },
         "pypi/pyproject.toml",
-        "pypi/ifchange/__init__.py"
+        "pypi/ifchange/__init__.py",
+        "README.md",
+        "examples/README.md"
       ],
       "changelog-sections": [
         { "type": "feat", "section": "Features" },

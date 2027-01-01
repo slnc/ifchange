@@ -17,7 +17,7 @@ All PR titles must follow the [Conventional Commits](https://www.conventionalcom
 | Type | Description | Semver bump |
 |------|-------------|-------------|
 | `feat` | New feature | minor |
-| `feat!` | Breaking feature | major (minor while 0.x) |
+| `feat!` | Breaking feature | major |
 | `fix` | Bug fix | patch |
 | `perf` | Performance improvement | patch |
 | `refactor` | Code refactoring | patch |
@@ -29,7 +29,7 @@ All PR titles must follow the [Conventional Commits](https://www.conventionalcom
 
 Hidden types still trigger a release if combined with visible types in the same release cycle, but won't appear in the changelog on their own.
 
-Adding `BREAKING CHANGE` in the commit body or `!` after the type triggers a major bump (minor while on 0.x).
+Adding `BREAKING CHANGE` in the commit body or `!` after the type triggers a major bump.
 
 ### Examples
 
@@ -54,7 +54,7 @@ docs: update CLI usage in README
       - Updated CHANGELOG.md
 
 3. Review and merge the Release PR
-   -> release-please creates git tag (e.g. v0.2.0) + GitHub Release
+   -> release-please creates git tag (e.g. v1.2.0) + GitHub Release
    -> release-binaries.yml triggers on v* tag
    -> Builds binaries, signs, publishes to crates.io/npm/PyPI
 ```
@@ -76,6 +76,10 @@ Add a commit (or PR) with:
 - `fix:` for patch
 - `feat:` for minor
 - `feat!:` or `BREAKING CHANGE` in body for major
+
+### Force a specific version
+
+End the PR body with `Release-As: 1.0.0`.
 
 ### Skip a release
 
