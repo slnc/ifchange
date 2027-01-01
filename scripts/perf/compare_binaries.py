@@ -20,6 +20,7 @@ KNOWN_QUADRATIC = {"scan_registry", "lint_registry"}
 MIN_RUNS, MAX_RUNS = 7, 40
 SECONDS_PER_CASE = 3
 CODE = "value = 'some ordinary source code'\n"
+DIFF = "p.diff"
 
 
 @dataclass(frozen=True)
@@ -43,8 +44,8 @@ class Result:
     growth: Optional[float] = None
 
 
-def guarded(target: str, body: str) -> str:
-    return f"# LINT.IfChange\n{body}# LINT.ThenChange({target})\n"
+def guarded(target: str) -> str:
+    return f"# LINT.IfChange\nv = 1\n# LINT.ThenChange({target})\n"
 
 
 def registry(size: int) -> str:
@@ -71,7 +72,7 @@ def scan_files(repo: Path) -> list[str]:
     for i in range(20_000):
         text = CODE * 10
         if i % 100 == 0:
-            text += guarded("/d1/f1.py", "v = 1\n")
+            text += guarded("/d1/f1.py")
         write(repo / f"d{i % 200}/f{i}.py", text)
     return ["--no-lint"]
 
@@ -82,46 +83,46 @@ def scan_large(repo: Path, jobs: int) -> list[str]:
             for _ in range(32):
                 file.write(CODE * (2**20 // len(CODE)))
             if i == 0:
-                file.write(guarded("/f1.py", "v = 1\n"))
+                file.write(guarded("/f1.py"))
     return ["--no-lint", "-j", str(jobs)]
 
 
 def scan_registry(repo: Path, size: int) -> list[str]:
     write(repo / "registry.py", registry(size))
     for i in range(size):
-        write(repo / f"s{i}.py", guarded(f"/registry.py#l{i}", "v = 1\n"))
+        write(repo / f"s{i}.py", guarded(f"/registry.py#l{i}"))
     return ["--no-lint"]
 
 
 def lint_registry(repo: Path, size: int) -> list[str]:
     scan_registry(repo, size)
-    with open(repo / "p.diff", "w") as diff:
+    with open(repo / DIFF, "w") as diff:
         for path in repo.glob("*.py"):
             diff.write(diff_changing_values(path.name, path.read_text()))
-    return ["--no-scan", "p.diff"]
+    return ["--no-scan", DIFF]
 
 
 def lint_pairs(repo: Path) -> list[str]:
-    with open(repo / "p.diff", "w") as diff:
+    with open(repo / DIFF, "w") as diff:
         for i in range(200):
             text = registry(10)
             write(repo / f"targets/t{i}.py", text)
             diff.write(diff_changing_values(f"targets/t{i}.py", text))
         for i in range(2000):
-            text = CODE * 40 + guarded(f"/targets/t{i % 200}.py#l{i % 10}", "v = 1\n")
+            text = CODE * 40 + guarded(f"/targets/t{i % 200}.py#l{i % 10}")
             write(repo / f"src/s{i}.py", text)
             diff.write(diff_changing_values(f"src/s{i}.py", text))
-    return ["--no-scan", "p.diff"]
+    return ["--no-scan", DIFF]
 
 
 def lint_removals(repo: Path) -> list[str]:
-    write(repo / "f.py", guarded("f.py", "v = 1\n"))
+    write(repo / "f.py", guarded("f.py"))
     lines = 400_000
-    with open(repo / "p.diff", "w") as diff:
+    with open(repo / DIFF, "w") as diff:
         diff.write(f"--- a/f.py\n+++ b/f.py\n@@ -2,{lines} +2,0 @@\n")
         for _ in range(lines // 1000):
             diff.write(f"-{CODE}" * 1000)
-    return ["--no-scan", "p.diff"]
+    return ["--no-scan", DIFF]
 
 
 CASES = [
