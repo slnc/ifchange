@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798831175551,
+  "lastUpdate": 1798836961858,
   "repoUrl": "https://github.com/slnc/ifchange",
   "entries": {
     "Benchmark": [
@@ -3965,6 +3965,42 @@ window.BENCHMARK_DATA = {
             "name": "scan_5000_files",
             "value": 51461435,
             "range": "± 562778",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "69429+slnc@users.noreply.github.com",
+            "name": "slnc",
+            "username": "slnc"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ee25df9b5d9a1b4c6c4f2c55001fdaa8bf22bf67",
+          "message": "ci: compare speed and memory with the base branch (#73)\n\n## Why\n\nThe benchmarks couldn't catch regressions:\n\n- the scan one timed its own serial copy of an old loop, not ifchange\n- the lint ones with 1,000 and 5,000 files checked no pairs\n- none measured memory, or how time grows with the input\n- results were compared with runs on other machines, which differ by up\nto 2x\n\n## What\n\n- `just perf [base ref]` builds the base and your checkout, and\nalternates both binaries on the same machine and inputs. The Performance\ncheck does the same on every PR.\n- It fails above 1.25x the time or 1.1x the memory, or if doubling the\ninput takes over 2.5x the time.\n- Each case states what `ifchange -v` must report, so one that stops\ndoing its work fails instead of getting faster.\n- `docs/BENCHMARKS.md` says what we measure, and what we left out and\nwhy.\n- The comparison is a Rust bench target (`benches/compare`), so the\nchecks we already have cover it. It calls `wait4` through `libc`, a new\ndev-dependency that was already in our dependency tree, because the\nstandard library can't read a process's peak memory.\n- Removed: the scan benchmark, the lint ones that checked nothing, and\ntwo scripts that are no longer used. The comparison with ifttt-lint\nstays.\n\nTwo inputs already make time grow with its square. They show as `known\nquadratic` here, and the next two PRs fix them and remove the exception.\n\n## Verify\n\n- [x] Base and head are the same code in this PR, so this PR's own\nPerformance check shows the noise: ratios from 0.98 to 1.01\n- [x] A binary with an added delay fails the check\n- [x] So does a binary that fails, or one that does nothing\n- [x] `tests/benchmark_limits.rs` covers the limits\n\n## Alternatives\n\n- **hyperfine:** measures time and memory, but [can't alternate two\nbinaries](https://github.com/sharkdp/hyperfine/issues/21), which is how\nwe cancel out noisy machines. We would still need our own inputs and\nlimits.\n- **Counting instructions** (Callgrind): no noise, but blind to threads,\ndisk and memory, which decide how long scan takes.\n- **Linux or Chromium in CI:** 12 GB of downloads per run to find what\n20,000 generated files also show. The last PR of the stack adds them as\na script to run by hand.",
+          "timestamp": "2027-01-01T21:54:42+01:00",
+          "tree_id": "1c735ac2451058404981ce2d72b8e87336d50ad8",
+          "url": "https://github.com/slnc/ifchange/commit/ee25df9b5d9a1b4c6c4f2c55001fdaa8bf22bf67"
+        },
+        "date": 1798836960589,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "lint_latency_16kloc_diff",
+            "value": 2542165,
+            "range": "± 55606",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_introduce_1600_guards",
+            "value": 2104265,
+            "range": "± 108614",
             "unit": "ns/iter"
           }
         ]
