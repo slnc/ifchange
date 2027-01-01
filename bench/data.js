@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798829454113,
+  "lastUpdate": 1798831175551,
   "repoUrl": "https://github.com/slnc/ifchange",
   "entries": {
     "Benchmark": [
@@ -3911,6 +3911,60 @@ window.BENCHMARK_DATA = {
             "name": "scan_5000_files",
             "value": 48382667,
             "range": "± 397714",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "69429+slnc@users.noreply.github.com",
+            "name": "slnc",
+            "username": "slnc"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "413345812d128dd8cfa8e3dccca3d78754325129",
+          "message": "fix: require Rust 1.88, which the dependencies need (#80)\n\n## Why\n\nBuilding ifchange already needs Rust 1.88: the `ignore` and `globset`\nversions in `Cargo.lock` require it, and so does the published 0.3.3.\n`Cargo.toml` still promised 1.74, and nothing checked it.\n\nOur own code doesn't need 1.88. Staying on 1.74 is possible, but we\nchose not to, because:\n\n- **Scans would be about 30% slower for everyone** (20,000 files: 39.5\nms instead of 30.5 ms). The npm, PyPI and prebuilt binaries use the same\nlocked versions.\n- It means holding back nine packages, among them an `ignore` from 2024,\nand missing later `.gitignore` and glob fixes.\n- `cargo install ifchange` would still fail on 1.74 without `--locked`,\nbecause it picks the newest dependencies.\n\nWho is affected: only people who build from source with Rust older than\n1.88, and that already fails today. The npm, PyPI and prebuilt binaries\ndon't need Rust.\n\nSeparately, since #70 the release uploads the crate without compiling\nthe package first. That keeps dependency code away from the publishing\ntoken, but a file missing from the package would only show up after\npublishing, and a version on crates.io can't be replaced.\n\n## What\n\n- `rust-version` is now 1.88. Older toolchains get a clear error from\ncargo instead of a compile error in a dependency.\n- CI builds the packaged crate with the version in `Cargo.toml`. One\nstep covers both problems, in a job without publishing credentials.\n\n## Cost\n\nAbout 10 seconds plus the toolchain download, in a job that isn't the\nslowest one.\n\n## Verify\n\n- [x] `cargo +1.88.0 package --locked` passes locally\n- [x] With the older dependencies, `main` builds on 1.74 and passes all\ntests, so the speed is the reason for the bump, not a missing feature\n- [x] `actionlint`",
+          "timestamp": "2027-01-01T20:17:29+01:00",
+          "tree_id": "d0333991c42facf9b252f823f3f76e7270870776",
+          "url": "https://github.com/slnc/ifchange/commit/413345812d128dd8cfa8e3dccca3d78754325129"
+        },
+        "date": 1798831174936,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "lint_latency_16kloc_diff",
+            "value": 4284708,
+            "range": "± 126513",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_1000_files",
+            "value": 7268637,
+            "range": "± 350765",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_5000_files",
+            "value": 37956662,
+            "range": "± 676723",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_introduce_1600_guards",
+            "value": 4279574,
+            "range": "± 34029",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "scan_5000_files",
+            "value": 51461435,
+            "range": "± 562778",
             "unit": "ns/iter"
           }
         ]
