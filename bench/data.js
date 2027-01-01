@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798836961858,
+  "lastUpdate": 1798840218598,
   "repoUrl": "https://github.com/slnc/ifchange",
   "entries": {
     "Benchmark": [
@@ -4001,6 +4001,42 @@ window.BENCHMARK_DATA = {
             "name": "lint_introduce_1600_guards",
             "value": 2104265,
             "range": "± 108614",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "69429+slnc@users.noreply.github.com",
+            "name": "slnc",
+            "username": "slnc"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "172a07012a6502d22f259dba09f40d06d67045dc",
+          "message": "ci: measure cold disk cache and compare with ifttt-lint (#85)\n\n## Why\n\n- **Cold disk cache** is a common case: the first commit of the day in a\nworktree. The benchmarks only ran with every file already in memory. A\nscan of 20,000 files takes 14 ms that way, but 46 ms when the files come\nfrom a fast SSD, and 280 ms from a slower one.\n- **Being more efficient than ifttt-lint** is why ifchange exists, but\nthe script that compared them needed a manual checkout of ifttt-lint,\nand nothing recorded the result.\n\n## What\n\n- Two cold cases, one for scan and one for lint, in `just perf` and the\nPerformance check. They remove the files from the disk cache before each\nrun, without root, and fail if nothing was read from the disk. Linux\nonly.\n- `just perf_ifttt_lint` installs a pinned ifttt-lint from npm and runs\nboth tools on the same inputs. By hand only, not in CI. The results are\nin `docs/BENCHMARKS.md`: ifchange is 3.7x to 33x faster and uses 1.9x to\n69x less memory. It replaces `bench_rs_vs_ts.sh`, whose input never\ntriggered a guard.\n- `lint_5k_mixed` covers comments in 21 file types, because all other\ncases use Python files.\n- The comparison accepts case names, to run only some of them.\n- The inputs quote labels and use targets relative to the source file,\nbecause ifttt-lint doesn't read them otherwise.\n\n## Limits\n\n- Only file contents are cold. Git reads the metadata of every tracked\nfile before it runs a commit hook, so that part is warm in real use too.\n- ifttt-lint's scan doesn't check that targets exist, so it does less\nwork than ours.\n\n## Verify\n\n- [x] Noise, with the same code on both sides: the cold ratios in five\nCI runs were 0.99 to 1.01 in four, and 0.86 and 0.88 in the other. The\ncheck fails above 1.25\n- [x] `just perf_ifttt_lint`",
+          "timestamp": "2027-01-01T22:48:43+01:00",
+          "tree_id": "c9be00a5e468f536928f810725f58f1f41c74b35",
+          "url": "https://github.com/slnc/ifchange/commit/172a07012a6502d22f259dba09f40d06d67045dc"
+        },
+        "date": 1798840217616,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "lint_latency_16kloc_diff",
+            "value": 4227483,
+            "range": "± 41975",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_introduce_1600_guards",
+            "value": 4446782,
+            "range": "± 26493",
             "unit": "ns/iter"
           }
         ]
