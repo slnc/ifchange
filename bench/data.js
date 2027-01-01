@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798751244105,
+  "lastUpdate": 1798824870955,
   "repoUrl": "https://github.com/slnc/ifchange",
   "entries": {
     "Benchmark": [
@@ -3749,6 +3749,60 @@ window.BENCHMARK_DATA = {
             "name": "scan_5000_files",
             "value": 25050997,
             "range": "± 79268",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "69429+slnc@users.noreply.github.com",
+            "name": "slnc",
+            "username": "slnc"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2f42e0d47bb28c17027013c595278678f3725ecc",
+          "message": "ci: isolate benchmark builds and make dependency updates monthly (#70)\n\n## Why\n- The post-merge benchmark job compiled third-party crates while holding\na `contents: write` token. A malicious `build.rs` could have used it to\nmove the `v0`/`stable` tags that action users run.\n- Routine dependency PRs are most of this project's maintenance load,\nand a 4-day wait is short for a tool that runs in other people's CI.\n\n## What\n- **Post-merge:** benchmarks now build and run with a read-only token. A\nseparate job, which compiles nothing, publishes the results to\n`gh-pages`.\n- **Release:** `cargo publish` skips its verification build, so\ndependency build scripts no longer run beside the registry token. The\n`build` job already compiles the same tag.\n- **CI:** `cargo install` now honors `Cargo.lock`, so it only builds\nlocked crate versions.\n- **Timeouts:** post-merge jobs stop after 5-15 minutes instead of\nGitHub's 6-hour default.\n- **Renovate:** routine updates arrive in one monthly PR (days 1-3)\nafter a 14-day minimum release age. Majors still get their own PR, and\nnothing is automerged.\n- **Security fixes:** still immediate for direct dependencies, with\n`osvVulnerabilityAlerts` adding OSV as a second source next to\nDependabot alerts. OSV lookup doesn't cover transitive crates such as\n`serde_json`; those are only caught by `cargo audit` when a PR runs CI.\n\n## Testing\n- `actionlint` passes on `ci.yml` and `post-merge.yml`, and\n`renovate.json` parses.\n- This PR's CI can't exercise the post-merge job split or the `cargo\npublish` change. Check the first post-merge run and the next release.",
+          "timestamp": "2027-01-01T18:31:41+01:00",
+          "tree_id": "63030e1f2342febdf2fb62f4c7a7a755c1dbf004",
+          "url": "https://github.com/slnc/ifchange/commit/2f42e0d47bb28c17027013c595278678f3725ecc"
+        },
+        "date": 1798824870633,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "lint_latency_16kloc_diff",
+            "value": 3247407,
+            "range": "± 16577",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_1000_files",
+            "value": 4634346,
+            "range": "± 145241",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_5000_files",
+            "value": 22007920,
+            "range": "± 159462",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "lint_introduce_1600_guards",
+            "value": 2958746,
+            "range": "± 9902",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "scan_5000_files",
+            "value": 24977696,
+            "range": "± 393159",
             "unit": "ns/iter"
           }
         ]
