@@ -165,9 +165,6 @@ jobs:
         with:
           key: compare
 
-      - name: Test the comparison
-        run: ./scripts/perf/compare_binaries_test.py
-
       - name: Compare with the base branch
         run: ./scripts/perf/compare.sh HEAD^1
 

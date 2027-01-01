@@ -16,4 +16,4 @@ CARGO_TARGET_DIR=$target/base cargo build --quiet --release --manifest-path "$tm
 CARGO_TARGET_DIR=$target/head cargo build --quiet --release
 wait $!
 
-python3 scripts/perf/compare_binaries.py "$target/base/release/ifchange" "$target/head/release/ifchange"
+CARGO_TARGET_DIR=$target/head cargo bench --quiet --profile dev --bench compare -- "$target/base/release/ifchange" "$target/head/release/ifchange"

@@ -15,8 +15,6 @@
 
 The check fails if a case takes over 1.25x the time or 1.1x the memory of the base, or if doubling its input takes over 2.5x the time. The registry cases are already over that last limit: they show as `known quadratic` and don't fail because of it. Slowdowns below the limit pass, and can add up over many PRs. The long-term trend below shows that for lint, but nothing does for scan. Each case also states what `ifchange -v` must report, so a case that stops doing its work fails instead of getting faster. A binary that fails on a case also fails the check, so a case for something the base can't do yet has to land after the change that makes it work.
 
-No memory reading is below about 20 MB, so growth up to there goes unnoticed: the script itself uses that much, and Linux carries it over to the processes it starts. Readings below 25 MB show as `<25`, but the limit still applies to them.
-
 After each merge, two Criterion benchmarks of the lint engine (`just perf_criterion`) are published for the long-term trend (`just perf_history`). They gate nothing, because GitHub's machines differ by up to 2x.
 
 ## What we don't measure, and why
