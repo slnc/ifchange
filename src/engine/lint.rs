@@ -14,6 +14,7 @@ use crate::engine::index::{
 };
 use crate::engine::resolve::format_if_context;
 use crate::model::LintResult;
+use crate::repo_files::RepoFiles;
 
 /// Git lists a file under its real path, but a target may lead there through a link.
 fn follow_links(
@@ -70,6 +71,7 @@ pub fn lint_diff(
     let mut error_count: usize = 0;
     let mut pairs_checked: usize = 0;
 
+    let files = RepoFiles::new(repo_root);
     let changed_files_map = parse_changed_lines(diff_text);
     let changed_lines_map = build_changed_lines_map(&changed_files_map);
 
@@ -91,7 +93,7 @@ pub fn lint_diff(
             (
                 file.clone(),
                 index_changed_file(
-                    repo_root,
+                    &files,
                     file,
                     &changed_files_map[file],
                     &changed_lines_map[file],
@@ -101,13 +103,17 @@ pub fn lint_diff(
         .collect();
 
     let mut file_indices: HashMap<String, FileIndex> = HashMap::new();
+    let mut changed_links: HashSet<String> = HashSet::new();
     let mut pairs: Vec<Pair> = Vec::new();
     let mut orphan_then: Vec<(String, usize, String)> = Vec::new();
     let mut orphan_if: Vec<(String, usize, Option<String>)> = Vec::new();
 
     for (file, result) in phase1 {
         match result {
-            Ok(outcome) => {
+            Ok(None) => {
+                changed_links.insert(file);
+            }
+            Ok(Some(outcome)) => {
                 for err in outcome.uniqueness_errors {
                     messages.push(err);
                     error_count += 1;
@@ -191,13 +197,13 @@ pub fn lint_diff(
         .collect();
     let uncached_targets: Vec<&str> = target_files
         .iter()
-        .filter(|path| !file_indices.contains_key(**path))
+        .filter(|path| !file_indices.contains_key(**path) && !changed_links.contains(**path))
         .copied()
         .collect();
 
     let phase2: Vec<(String, TargetLoad)> = uncached_targets
         .par_iter()
-        .map(|file| (file.to_string(), index_target_file(repo_root, file)))
+        .map(|file| (file.to_string(), index_target_file(&files, file)))
         .collect();
 
     let mut unavailable_targets: HashSet<String> = HashSet::new();
@@ -326,6 +332,14 @@ pub fn lint_diff(
         let target_cl = target_cl.expect("checked is_some above");
 
         if let Some(label) = p.then_target_label.as_deref() {
+            if changed_links.contains(&p.then_target_path) {
+                messages.push(format!(
+                    "error: {} -> {}: target is a link, so its sections cannot be checked; refer to the file it leads to",
+                    if_ctx, p.then_target
+                ));
+                error_count += 1;
+                continue;
+            }
             let target_index = match file_indices.get(&p.then_target_path) {
                 Some(idx) => idx,
                 None => continue,

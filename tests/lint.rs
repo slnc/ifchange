@@ -379,7 +379,7 @@ fn target_in_diff_with_no_changed_lines_reports_expected_changes() {
         "--- a/{0}/a.ts\n+++ b/{0}/a.ts\n@@ -1,3 +1,3 @@\n // LINT.IfChange\n-x=1\n+x=2\n // LINT.ThenChange(\"b.ts\")\n--- a/{0}/b.ts\n+++ b/{0}/b.ts\n@@ -1 +1 @@\n one\n",
         dir_str
     );
-    let (code, _, stderr) = run_lint(&diff, &[]);
+    let (code, _, stderr) = run_lint_in(dir.path(), &diff, &[]);
     assert_eq!(code, 1);
     assert!(stderr.contains("unchanged"), "stderr: {}", stderr);
 }
@@ -473,7 +473,7 @@ fn filename_with_spaces_trailing_tab() {
         "--- a/{0}/my dir/my file.py\t\n+++ b/{0}/my dir/my file.py\t\n@@ -1,3 +1,3 @@\n # LINT.IfChange\n-VALUE = 1\n+VALUE = 2\n # LINT.ThenChange(\"other file.py\")\n",
         dir_str
     );
-    let (code, _, stderr) = run_lint(&diff, &[]);
+    let (code, _, stderr) = run_lint_in(dir.path(), &diff, &[]);
     assert_eq!(
         code, 1,
         "should detect violation despite trailing tab, stderr: {}",
@@ -1201,7 +1201,7 @@ fn deleted_target_file_in_diff_is_error() {
         a = a_full,
         b = b_full,
     );
-    let (code, _, stderr) = run_lint(&diff, &[]);
+    let (code, _, stderr) = run_lint_in(dir.path(), &diff, &[]);
     assert_eq!(
         code, 1,
         "should fail when target file is deleted in diff, stderr: {}",
