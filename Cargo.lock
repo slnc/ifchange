@@ -432,6 +432,7 @@ dependencies = [
  "globset",
  "ignore",
  "is-terminal",
+ "libc",
  "rayon",
  "regex",
  "rstest",

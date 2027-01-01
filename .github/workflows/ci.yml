@@ -150,27 +150,23 @@ jobs:
   benchmark:
     name: Performance
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: compare
 
-      - name: Run benchmarks
-        shell: bash
-        run: |
-          ./scripts/perf/bench.sh --fresh-results --bench lint_bench --bench scan_bench --bench latency_16kloc_bench -- --output-format bencher 2>&1 | tee bench_output.txt
-
-      - name: Compare with main
-        run: |
-          ./scripts/perf/compare_test.sh
-          git fetch --quiet --depth 1 origin gh-pages
-          git show FETCH_HEAD:bench/data.js > data.js
-          ./scripts/perf/compare.sh bench_output.txt data.js
+      - name: Compare with the base branch
+        run: ./scripts/perf/compare.sh HEAD^1
 
   audit:
     name: Security audit

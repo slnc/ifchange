@@ -22,15 +22,16 @@ is-terminal = "0.4.17"
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
 dunce = "1.0.5"
+libc = "0.2"
 rstest = "0.29"
 tempfile = "3"
 
 [[bench]]
-name = "lint_bench"
+name = "compare"
 harness = false
 
 [[bench]]
-name = "scan_bench"
+name = "lint_bench"
 harness = false
 
 [[bench]]
