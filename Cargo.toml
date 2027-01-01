@@ -8,7 +8,7 @@ repository = "https://github.com/slnc/ifchange"
 homepage = "https://github.com/slnc/ifchange"
 keywords = ["lint", "code-review", "ci", "diff", "ifchange"]
 categories = ["development-tools", "command-line-utilities"]
-rust-version = "1.74"
+rust-version = "1.88"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
