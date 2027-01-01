@@ -65,7 +65,7 @@ git diff HEAD~1 | ifchange
 ```
 
 ```
-error: deploy/app.yml:2 -> src/config.py#env: target section has no matching changes in diff
+error: deploy/app.yml:2 -> src/config.py#env: target file unchanged
 
 found 1 error (1 lint)
 ```
@@ -231,14 +231,16 @@ Run it as a pre-commit hook, or as a GitHub Action. See [examples/](examples/REA
 
 ### Pre-commit hook
 
+<!-- x-release-please-start-version -->
 ```yaml
 repos:
   - repo: https://github.com/slnc/ifchange
-    rev: v0.1.0
+    rev: v0.3.4
     hooks:
       - id: ifchange        # requires ifchange in PATH
       - id: ifchange-pypi   # OR: auto-downloads binary via PyPI
 ```
+<!-- x-release-please-end -->
 
 ## Performance
 
@@ -254,7 +256,6 @@ With 8 threads for the scans, on a Ryzen 9 9950X. By default ifchange scans and 
 
 - We follow [semver](https://semver.org/).
 - [Stability guarantees](docs/VERSIONING.md).
-- During `0.x`, minor versions may include breaking changes.
 
 ## Supported Languages
 

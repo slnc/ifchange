@@ -29,23 +29,27 @@ Copy the local Git hook to lint staged changes before each commit:
 
 Or use `pre-commit` directly from this repo:
 
+<!-- x-release-please-start-version -->
 ```yaml
 repos:
   - repo: https://github.com/slnc/ifchange
-    rev: v0.1.0
+    rev: v0.3.4
     hooks:
       - id: ifchange
 ```
+<!-- x-release-please-end -->
 
 If you do not want a Rust toolchain, use:
 
+<!-- x-release-please-start-version -->
 ```yaml
 repos:
   - repo: https://github.com/slnc/ifchange
-    rev: v0.1.0
+    rev: v0.3.4
     hooks:
       - id: ifchange-pypi
 ```
+<!-- x-release-please-end -->
 
 Use `ifchange` for the fastest runtime path; use `ifchange-pypi` for easiest setup.
 
