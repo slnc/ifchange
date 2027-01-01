@@ -208,6 +208,9 @@ fn repo_files_for_scan(dir: Option<&str>, repo_root: &std::path::Path) -> RepoFi
     for component in std::path::Path::new(dir).components() {
         match component {
             std::path::Component::ParentDir => {
+                if path.is_symlink() {
+                    path = path.canonicalize().unwrap_or(path);
+                }
                 path.pop();
             }
             other => path.push(other),
@@ -219,12 +222,14 @@ fn repo_files_for_scan(dir: Option<&str>, repo_root: &std::path::Path) -> RepoFi
         }
         path.clone()
     });
-    let in_current_repo = path
-        .parent()
-        .and_then(|parent| parent.canonicalize().ok())
-        .zip(repo_root.canonicalize().ok())
-        .is_some_and(|(parent, repo_root)| parent.starts_with(repo_root));
-    let boundary = if in_current_repo || path == repo_root {
+    let real_repo_root = repo_root.canonicalize().ok();
+    let in_current_repo = path.ancestors().take(2).any(|dir| {
+        dir.canonicalize()
+            .ok()
+            .zip(real_repo_root.as_ref())
+            .is_some_and(|(dir, repo_root)| dir.starts_with(repo_root))
+    });
+    let boundary = if in_current_repo {
         repo_root
     } else {
         &scan_root

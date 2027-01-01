@@ -173,25 +173,29 @@ fn scan_checks_ignore_files_above_a_submodule(
     assert_eq!(code, want_code, "stderr: {stderr}");
 }
 
-#[test]
-fn scan_dir_reached_through_a_link_to_the_repo_belongs_to_it() {
+#[rstest]
+#[case::link_to_the_repo("repo", "../alias/sub")]
+#[case::link_to_a_nested_repo("repo/sub", "../alias")]
+#[case::parent_of_a_link("repo/sub/deeper", "../alias/..")]
+fn scan_dir_reached_through_a_link_belongs_to_the_repo(
+    #[case] linked: &str,
+    #[case] scan_dir: &str,
+) {
     let tmp = TempDir::new().unwrap();
     let repo = tmp.path().join("repo");
-    let source = "# LINT.IfChange\n# LINT.ThenChange(\"../b.py#x\")\n";
+    let source = "# LINT.IfChange\n# LINT.ThenChange(\"../b.py#x\", \"/c.py#x\")\n";
     write_files(
         &repo,
         &[
             (".git/HEAD", ""),
             ("sub/.git/HEAD", ""),
             ("sub/a.py", source),
+            ("sub/c.py", LABELLED),
+            ("sub/deeper/d.py", ""),
             ("b.py", LABELLED),
         ],
     );
-    let alias = tmp.path().join("alias");
-    symlink("repo", &alias).unwrap();
-    let (code, _, stderr) = run_in(
-        &repo,
-        &["--no-lint", "-s", alias.join("sub").to_str().unwrap()],
-    );
+    symlink(linked, tmp.path().join("alias")).unwrap();
+    let (code, _, stderr) = run_in(&repo, &["--no-lint", "-s", scan_dir]);
     assert_eq!(code, 0, "stderr: {stderr}");
 }
