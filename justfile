@@ -31,6 +31,9 @@ scale corpus: build
 perf_criterion:
     ./scripts/perf/bench.sh --bench lint_bench --bench latency_16kloc_bench
 
+perf_ifttt_lint:
+    ./scripts/perf/compare_ifttt_lint.sh
+
 perf_history:
     @gh api 'repos/slnc/ifchange/contents/bench/data.js?ref=gh-pages' --jq '.content' \
         | base64 -d \
