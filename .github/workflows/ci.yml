@@ -89,6 +89,12 @@ jobs:
       - name: Udeps
         run: cargo +nightly udeps --all-targets --all-features
 
+      - name: Build the published crate with the oldest supported Rust
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].rust_version')
+          rustup toolchain install "$version" --profile minimal
+          cargo "+$version" package --locked
+
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
