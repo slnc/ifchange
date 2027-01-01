@@ -445,6 +445,7 @@ mod tests {
                 removed_lines: HashSet::from([3]),
                 addition_new_lines: HashSet::from([2, 3]),
                 removal_new_lines: vec![(2, "old content".to_string())],
+                ..FileChanges::default()
             },
         )]);
         let result = build_changed_lines_map(&map);
@@ -478,6 +479,7 @@ mod tests {
                     (1, "# LINT.IfChange".to_string()),
                     (1, "inside content".to_string()),
                 ],
+                ..FileChanges::default()
             },
         )]);
         let result = build_changed_lines_map(&map);
@@ -500,6 +502,7 @@ mod tests {
                     (3, "inside content".to_string()),
                     (3, "# LINT.ThenChange(\"old.py\")".to_string()),
                 ],
+                ..FileChanges::default()
             },
         )]);
         let result = build_changed_lines_map(&map);
@@ -525,6 +528,7 @@ mod tests {
                     (1, "before".to_string()),
                     (1, "# LINT.IfChange".to_string()),
                 ],
+                ..FileChanges::default()
             },
         )]);
         let result = build_changed_lines_map(&map);
@@ -550,6 +554,7 @@ mod tests {
                     (3, "# LINT.ThenChange(\"old.py\")".to_string()),
                     (3, "after".to_string()),
                 ],
+                ..FileChanges::default()
             },
         )]);
         let result = build_changed_lines_map(&map);

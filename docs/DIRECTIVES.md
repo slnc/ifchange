@@ -53,6 +53,8 @@ Multi-line array (each line in its own comment):
 // ])
 ```
 
+A target can be a binary file, such as `LINT.ThenChange(icon.png)`. The diff doesn't say which of its lines changed, so refer to the whole file, not to a label. This includes text files marked `-diff` in `.gitattributes`. Changes to those files don't trigger the guards inside them.
+
 ## Path Resolution
 
 | Syntax | Resolves from | Example (source: `deploy/app.yml`) |

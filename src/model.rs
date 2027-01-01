@@ -25,7 +25,7 @@ pub enum Directive {
 /// same `new_line`.  A removal immediately before an IfChange block maps to
 /// `new_line == if_line`, so the trigger check must use `> if_line` (strict)
 /// for removals to avoid false positives.  See `engine/lint.rs`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct FileChanges {
     pub added_lines: HashSet<usize>,
     pub removed_lines: HashSet<usize>,
@@ -37,6 +37,8 @@ pub struct FileChanges {
     /// as separate, ordered entries.  The ordering lets boundary checks
     /// determine which side of a directive rewrite a deletion came from.
     pub removal_new_lines: Vec<(usize, String)>,
+    /// Git treats the file as binary, so the diff has no lines for it.
+    pub binary: bool,
 }
 
 /// Inclusive range of line numbers in a target file's labeled section.

@@ -58,8 +58,45 @@ fn has_valid_prefix(path: &str) -> bool {
     bytes.len() >= 2 && bytes[1] == b'/'
 }
 
+fn decode_path(raw: &str) -> String {
+    strip_prefix_dir(&decode_octal_escapes(strip_quotes(raw)))
+        .trim_end()
+        .to_string()
+}
+
+/// Git lists changed binary files without `---` and `+++` lines. The line before
+/// must be an `index` line, because commit messages in patches can hold any text.
+fn changed_binary_files(diff_text: &str) -> HashSet<String> {
+    let mut files = HashSet::new();
+    let mut new_path = None;
+    let mut after_index = false;
+
+    for line in diff_text.lines() {
+        if let Some(header) = line.strip_prefix("diff ") {
+            // Both names have the same length, unless a rename line follows.
+            new_path = header
+                .strip_prefix("--git ")
+                .and_then(|paths| paths.get(paths.len() / 2 + 1..))
+                .filter(|path| has_valid_prefix(strip_quotes(path)))
+                .map(decode_path);
+        } else if line.starts_with("deleted file mode ") {
+            new_path = None;
+        } else if let Some(path) = line
+            .strip_prefix("rename to ")
+            .or_else(|| line.strip_prefix("copy to "))
+        {
+            new_path = Some(decode_octal_escapes(strip_quotes(path)));
+        } else if after_index && (line == "GIT binary patch" || line.starts_with("Binary files ")) {
+            files.extend(new_path.take());
+        }
+        after_index = line.starts_with("index ");
+    }
+
+    files
+}
+
 /// Parse a unified diff text and return a map from file path to the set of
-/// added and removed line numbers.
+/// added and removed line numbers. Changed binary files have no lines.
 ///
 /// Parsing strategy:
 /// 1. Split diff into lines.
@@ -120,8 +157,7 @@ pub fn parse_changed_lines(diff_text: &str) -> HashMap<String, FileChanges> {
                     continue;
                 }
 
-                let decoded = decode_octal_escapes(plus_path_raw);
-                let file_path = strip_prefix_dir(&decoded).trim_end().to_string();
+                let file_path = decode_path(plus_path_raw);
 
                 // Move past the --- and +++ lines.
                 i += 2;
@@ -183,20 +219,12 @@ pub fn parse_changed_lines(diff_text: &str) -> HashMap<String, FileChanges> {
                         continue;
                     }
 
-                    // Skip non-hunk lines (e.g., "Binary files differ", index
-                    // lines, etc.)
+                    // Skip non-hunk lines (e.g., index lines).
                     i += 1;
                 }
 
                 // Merge into result (a file may appear in multiple diff sections).
-                let entry = result
-                    .entry(file_path.clone())
-                    .or_insert_with(|| FileChanges {
-                        added_lines: HashSet::new(),
-                        removed_lines: HashSet::new(),
-                        addition_new_lines: HashSet::new(),
-                        removal_new_lines: Vec::new(),
-                    });
+                let entry = result.entry(file_path).or_default();
                 entry.added_lines.extend(added_lines);
                 entry.removed_lines.extend(removed_lines);
                 entry.addition_new_lines.extend(addition_new_lines);
@@ -207,6 +235,13 @@ pub fn parse_changed_lines(diff_text: &str) -> HashMap<String, FileChanges> {
         }
 
         i += 1;
+    }
+
+    for file in changed_binary_files(diff_text) {
+        result.entry(file).or_insert_with(|| FileChanges {
+            binary: true,
+            ..FileChanges::default()
+        });
     }
 
     result
@@ -252,6 +287,7 @@ fn parse_hunk_header(line: &str) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
     #[test]
     fn decode_octal_emoji() {
@@ -354,19 +390,25 @@ diff --git a/b.txt b/b.txt
         assert!(result.get("b.txt").unwrap().removed_lines.contains(&2));
     }
 
-    #[test]
-    fn binary_file_skipped_gracefully() {
-        let diff = "\
-diff --git a/image.png b/image.png
---- a/image.png
-+++ b/image.png
-Binary files a/image.png and b/image.png differ
-";
+    #[rstest]
+    #[case::modified("diff --git a/m.bin b/m.bin\nindex 20b5be9..88f3700 100644\nBinary files a/m.bin and b/m.bin differ\n", Some("m.bin"))]
+    #[case::added("diff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 20b5be9..88f3700 100644\nBinary files /dev/null and b/new.bin differ\n", Some("new.bin"))]
+    #[case::deleted("diff --git a/del.bin b/del.bin\ndeleted file mode 100644\nindex 20b5be9..88f3700 100644\nBinary files a/del.bin and /dev/null differ\n", None)]
+    #[case::renamed("diff --git a/x and b/y.bin b/ren.bin\nrename from x and b/y.bin\nrename to ren.bin\nindex 20b5be9..88f3700 100644\nBinary files a/x and b/y.bin and b/ren.bin differ\n", Some("ren.bin"))]
+    #[case::mnemonic_prefix("diff --git c/m.bin i/m.bin\nindex 20b5be9..88f3700 100644\nBinary files c/m.bin and i/m.bin differ\n", Some("m.bin"))]
+    #[case::separator_in_name("diff --git a/x and b/y b/x and b/y\nindex 20b5be9..88f3700 100644\nBinary files a/x and b/y and b/x and b/y differ\n", Some("x and b/y"))]
+    #[case::quoted("diff --git \"a/\\303\\251.bin\" \"b/\\303\\251.bin\"\nindex 20b5be9..88f3700 100644\nBinary files \"a/\\303\\251.bin\" and \"b/\\303\\251.bin\" differ\n", Some("\u{e9}.bin"))]
+    #[case::patch("diff --git a/x y.bin b/x y.bin\nindex 20b5be9..88f3700 100644\nGIT binary patch\nliteral 3\nKcmYdfNCp4_i2%g_\n", Some("x y.bin"))]
+    #[case::patch_deleted("diff --git a/del.bin b/del.bin\ndeleted file mode 100644\nindex 20b5be9..88f3700 100644\nGIT binary patch\n", None)]
+    #[case::merge_after_mode_change("diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\ndiff --cc z.bin\nindex 20b5be9,88f3700..87949eb\nBinary files differ\n", None)]
+    #[case::commit_message("diff --git a/a.bin b/a.bin\nBinary files a/x and b/x differ\n", None)]
+    fn binary_files(#[case] diff: &str, #[case] want: Option<&str>) {
         let result = parse_changed_lines(diff);
-        if let Some(changes) = result.get("image.png") {
-            assert!(changes.added_lines.is_empty());
-            assert!(changes.removed_lines.is_empty());
-        }
+        assert_eq!(
+            result.keys().map(String::as_str).collect::<Vec<_>>(),
+            Vec::from_iter(want)
+        );
+        assert!(result.values().all(|changes| changes.binary));
     }
 
     #[test]
