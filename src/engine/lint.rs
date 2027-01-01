@@ -91,9 +91,11 @@ pub(crate) fn lint_changes(
     let files = RepoFiles::new(repo_root);
     let changed_lines_map = build_changed_lines_map(changed_files_map);
 
+    let is_changed_binary = |file: &str| changed_files_map.get(file).is_some_and(|c| c.binary);
+
     let changed_files: Vec<String> = changed_files_map
         .keys()
-        .filter(|f| !should_ignore_file(f, &ignore_patterns))
+        .filter(|f| !should_ignore_file(f, &ignore_patterns) && !is_changed_binary(f))
         .cloned()
         .collect();
 
@@ -208,7 +210,7 @@ pub(crate) fn lint_changes(
 
     let target_files: HashSet<&str> = pairs
         .iter()
-        .filter(|p| !p.is_dir_target)
+        .filter(|p| !p.is_dir_target && !is_changed_binary(&p.then_target_path))
         .map(|p| p.then_target_path.as_str())
         .collect();
     let uncached_targets: Vec<&str> = target_files
@@ -346,6 +348,17 @@ pub(crate) fn lint_changes(
         }
 
         let target_cl = target_cl.expect("checked is_some above");
+
+        if is_changed_binary(&p.then_target_path) {
+            if p.then_target_label.is_some() {
+                messages.push(format!(
+                    "error: {} -> {}: git treats the target as binary, so its sections cannot be checked; refer to the whole file",
+                    if_ctx, p.then_target
+                ));
+                error_count += 1;
+            }
+            continue;
+        }
 
         if let Some(label) = p.then_target_label.as_deref() {
             if changed_links.contains(&p.then_target_path) {
