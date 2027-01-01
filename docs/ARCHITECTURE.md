@@ -83,4 +83,4 @@ This maps to the problem's actual dependency structure: validation of a pair dep
 
 A concurrent file cache with lock-free reads for target files avoids redundant I/O without requiring an explicit "collect all targets, then batch-load" step. Parsing, I/O, and validation overlap across the full execution timeline rather than serializing into three discrete stages.
 
-The phased architecture was chosen because a diff of 1,000 Chromium commits takes 0.09 s, which means the streaming model's latency advantage goes unnoticed in practice, while its implementation complexity (concurrent dependency tracking, cache invalidation, incremental constraint resolution) is very real. What it would improve is memory, which limits the size of diffs (see [Scale limits](SCALE.md)).
+The phased architecture was chosen because a diff of 1,000 Chromium commits takes 0.08 s, which means the streaming model's latency advantage goes unnoticed in practice, while its implementation complexity (concurrent dependency tracking, cache invalidation, incremental constraint resolution) is very real. What it would improve is memory, which limits the size of diffs (see [Scale limits](SCALE.md)).

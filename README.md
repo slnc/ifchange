@@ -244,9 +244,9 @@ repos:
 
 | | Files | Time | Peak memory |
 |---|--:|--:|--:|
-| Scan Linux | 98,000 | 0.19 s | 111 MB |
-| Scan Chromium | 527,000 | 0.58 s | 110 MB |
-| Lint 1,000 Chromium commits (18 MB diff) | | 0.09 s | 89 MB |
+| Scan Linux | 98,000 | 0.19 s | 123 MB |
+| Scan Chromium | 527,000 | 0.58 s | 112 MB |
+| Lint 1,000 Chromium commits (18 MB diff) | | 0.08 s | 94 MB |
 
 With 8 threads for the scans, on a Ryzen 9 9950X. By default ifchange scans and lints. With `--no-scan` it only reads changed files and their targets, so its time doesn't depend on the size of the repo. See [Scale limits](docs/SCALE.md) for what grows with what, and [Benchmarks](docs/BENCHMARKS.md) for how we catch regressions.
 
