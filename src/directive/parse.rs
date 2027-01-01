@@ -6,6 +6,7 @@ use crate::comment::extract_comments;
 use crate::directive::error::DirectiveParseError;
 use crate::directive::patterns::patterns;
 use crate::model::Directive;
+use crate::text::decode_source;
 
 fn contains_ci(haystack: &str, needle: &str) -> bool {
     haystack
@@ -31,13 +32,11 @@ pub fn parse_file_directives(file_path: &str) -> Result<Vec<Directive>, Directiv
         return Ok(Vec::new());
     }
 
-    let content =
-        std::fs::read_to_string(file_path).map_err(|source| DirectiveParseError::ReadFile {
-            path: file_path.to_string(),
-            source,
-        })?;
-
-    parse_directives_from_content(&content, file_path)
+    let bytes = std::fs::read(file_path).map_err(|source| DirectiveParseError::ReadFile {
+        path: file_path.to_string(),
+        source,
+    })?;
+    parse_directives_from_content(&decode_source(bytes).unwrap_or_default(), file_path)
 }
 
 /// Extract the effective file extension (or special filename) for comment-style detection.
@@ -449,6 +448,19 @@ mod tests {
         assert!(parse_file_directives(dir.path().to_str().unwrap())
             .unwrap()
             .is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_directives_unreadable_file_is_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::set_permissions(file.path(), std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(matches!(
+            parse_file_directives(file.path().to_str().unwrap()),
+            Err(DirectiveParseError::ReadFile { .. })
+        ));
     }
 
     #[test]

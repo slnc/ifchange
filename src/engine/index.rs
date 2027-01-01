@@ -260,6 +260,11 @@ pub(super) fn index_changed_file(
     if path.is_symlink() {
         return Ok(None);
     }
+    if file.contains(char::REPLACEMENT_CHARACTER) && !path.exists() {
+        return Err(format!(
+            "error: {file}: file name is not valid UTF-8, so its directives cannot be checked; skip it with --ignore and a glob"
+        ));
+    }
     let display_path = path.to_string_lossy();
     let content = if path.is_file() {
         files.read(&path).map_err(|source| {

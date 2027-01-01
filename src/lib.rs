@@ -5,6 +5,7 @@ mod directive;
 mod engine;
 mod model;
 mod repo_files;
+mod text;
 
 pub use diff::parse_changed_lines;
 pub use directive::{
