@@ -47,16 +47,18 @@ const CASES: [Case; 9] = [
         half_size_case: None,
     },
     Case {
-        name: "scan_registry_300",
-        write_input: |repo| scan_registry(repo, 300),
-        expected_output: "300 labels",
+        name: "scan_registry_5000",
+        write_input: |repo| scan_registry(repo, 5_000),
+        expected_output:
+            "5001 files walked (5001 with directives), 5000 directive pairs, 5000 labels",
         half_size_case: None,
     },
     Case {
-        name: "scan_registry_600",
-        write_input: |repo| scan_registry(repo, 600),
-        expected_output: "600 labels",
-        half_size_case: Some("scan_registry_300"),
+        name: "scan_registry_10000",
+        write_input: |repo| scan_registry(repo, 10_000),
+        expected_output:
+            "10001 files walked (10001 with directives), 10000 directive pairs, 10000 labels",
+        half_size_case: Some("scan_registry_5000"),
     },
     Case {
         name: "lint_2k_pairs",
@@ -71,16 +73,16 @@ const CASES: [Case; 9] = [
         half_size_case: None,
     },
     Case {
-        name: "lint_registry_1000",
-        write_input: |repo| lint_registry(repo, 1000),
-        expected_output: "1000 pairs",
+        name: "lint_registry_2000",
+        write_input: |repo| lint_registry(repo, 2_000),
+        expected_output: "2000 pairs",
         half_size_case: None,
     },
     Case {
-        name: "lint_registry_2000",
-        write_input: |repo| lint_registry(repo, 2000),
-        expected_output: "2000 pairs",
-        half_size_case: Some("lint_registry_1000"),
+        name: "lint_registry_4000",
+        write_input: |repo| lint_registry(repo, 4_000),
+        expected_output: "4000 pairs",
+        half_size_case: Some("lint_registry_2000"),
     },
 ];
 

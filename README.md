@@ -88,7 +88,7 @@ ifchange -i '**/*.sql' -i 'config.toml#db' f.diff  # ignore files or labeled sec
 |------|-------------|
 | `-w, --warn` | Warn instead of failing (exit 0) |
 | `-v, --verbose` | Show processing details and validation summary |
-| `-j, --jobs <N>` | Thread count (0 = auto) |
+| `-j, --jobs <N>` | Thread count, up to 256 (0 = auto) |
 | `-i, --ignore <pattern>` | Ignore path glob or `path-glob#label` (repeatable) |
 | `-s, --scan <dir>` | Scan directory for directive errors (default: `.`) |
 | `--no-scan` | Skip directive syntax scan |
