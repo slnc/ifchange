@@ -1,6 +1,8 @@
 //! Usage: compare BASE HEAD
+//!        compare --scale BINARY DIR
 
 mod limits;
+mod scale;
 
 use limits::{problems, summarize, Comparison, Sample};
 use std::collections::HashMap;
@@ -223,7 +225,12 @@ fn wait(_: &Child) -> io::Result<(std::process::ExitStatus, f64)> {
     Err(io::Error::other("measuring memory needs Linux or macOS"))
 }
 
-fn run(binary: &Path, args: &Args, repo: &Path) -> Result<Sample, Box<dyn Error>> {
+fn run(
+    binary: &Path,
+    args: &Args,
+    repo: &Path,
+    exit_codes: &[i32],
+) -> Result<Sample, Box<dyn Error>> {
     let start = Instant::now();
     let child = Command::new(binary)
         .args(args)
@@ -234,7 +241,7 @@ fn run(binary: &Path, args: &Args, repo: &Path) -> Result<Sample, Box<dyn Error>
         .spawn()?;
     let (status, megabytes) = wait(&child)?;
     let seconds = start.elapsed().as_secs_f64();
-    if !status.success() {
+    if !status.code().is_some_and(|code| exit_codes.contains(&code)) {
         return Err(format!("{} {}: {status}", binary.display(), args.join(" ")).into());
     }
     Ok(Sample { seconds, megabytes })
@@ -265,11 +272,11 @@ fn measure(case: &Case, base: &Path, head: &Path) -> Result<(Sample, Sample), Bo
             break;
         }
         if i % 2 == 0 {
-            bases.push(run(base, &args, repo)?);
-            heads.push(run(head, &args, repo)?);
+            bases.push(run(base, &args, repo, &[0])?);
+            heads.push(run(head, &args, repo, &[0])?);
         } else {
-            heads.push(run(head, &args, repo)?);
-            bases.push(run(base, &args, repo)?);
+            heads.push(run(head, &args, repo, &[0])?);
+            bases.push(run(base, &args, repo, &[0])?);
         }
     }
     Ok((summarize(&bases), summarize(&heads)))
@@ -295,13 +302,18 @@ fn row(name: &str, comparison: &Comparison, problems: &[&str]) -> String {
 
 fn main() -> Result<ExitCode, Box<dyn Error>> {
     // Cargo adds `--bench`.
-    let binaries: Vec<PathBuf> = std::env::args_os()
+    let args: Vec<PathBuf> = std::env::args_os()
         .skip(1)
         .filter(|arg| arg != "--bench")
-        .map(fs::canonicalize)
-        .collect::<Result<_, _>>()?;
-    let [base, head] = binaries.as_slice() else {
-        return Err("usage: compare BASE HEAD".into());
+        .map(PathBuf::from)
+        .collect();
+    let (base, head) = match args.as_slice() {
+        [flag, binary, corpus] if flag.as_os_str() == "--scale" => {
+            scale::measure(&fs::canonicalize(binary)?, corpus)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        [base, head] => (fs::canonicalize(base)?, fs::canonicalize(head)?),
+        _ => return Err("usage: compare BASE HEAD | --scale BINARY DIR".into()),
     };
 
     let mut head_seconds = HashMap::new();
@@ -311,7 +323,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
          |---|--:|--:|--:|--:|--:|--:|---|\n",
     );
     for case in &CASES {
-        let (base, head) = measure(case, base, head)?;
+        let (base, head) = measure(case, &base, &head)?;
         head_seconds.insert(case.name, head.seconds);
         let growth = case
             .half_size_case

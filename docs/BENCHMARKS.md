@@ -21,5 +21,5 @@ After each merge, two Criterion benchmarks of the lint engine (`just perf_criter
 
 | Left out | Reason |
 |---|---|
-| Lint time against repo size | It has no effect: with `--no-scan` only changed files and their targets are read. The same diff took 2.6 ms in Chromium and in a repo with 15 files. |
-| Directory targets | Each one goes through all changed files: 4,000 of them with 4,000 changed files take less than 0.3 s. |
+| Lint time against repo size | It has no effect: with `--no-scan` only changed files and their targets are read. The same diff took 3.6 ms in Chromium and in a repo with 15 files. |
+| Directory targets | Each one goes through all changed files: 4,000 of them with 4,000 changed files take 0.05 s. |

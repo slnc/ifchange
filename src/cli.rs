@@ -1,6 +1,6 @@
 use clap::Parser;
 use ignore::overrides::OverrideBuilder;
-use ignore::{WalkBuilder, WalkState};
+use ignore::{DirEntry, WalkBuilder, WalkState};
 use is_terminal::IsTerminal;
 use std::collections::HashMap;
 use std::io::Read;
@@ -447,6 +447,10 @@ fn validate_thenchange_targets(
     errors
 }
 
+fn counted(count: usize, noun: &str) -> String {
+    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+}
+
 #[derive(Default)]
 struct FileReport {
     pairs: usize,
@@ -459,7 +463,7 @@ impl FileReport {
         let parts: Vec<String> = [(self.pairs, "pair"), (self.labels, "label")]
             .into_iter()
             .filter(|(count, _)| *count > 0)
-            .map(|(count, noun)| format!("{count} {noun}{}", if count == 1 { "" } else { "s" }))
+            .map(|(count, noun)| counted(count, noun))
             .collect();
         (!parts.is_empty()).then(|| parts.join(", "))
     }
@@ -507,15 +511,71 @@ fn check_file(
     })
 }
 
-fn run_scan(dir: &str, jobs: usize, verbose: bool, debug: bool, files: &RepoFiles) -> (i32, usize) {
-    if let Err(error) = files.check_walk_root(std::path::Path::new(dir)) {
-        eprintln!("{}", red(&error));
-        return (1, 1);
+struct Scan {
+    walked_count: usize,
+    reports: Vec<(PathBuf, FileReport)>,
+    refused_dirs: Vec<(PathBuf, String)>,
+}
+
+impl Scan {
+    fn errors(&self) -> Vec<&str> {
+        let mut errors: Vec<(&PathBuf, &str)> = self
+            .refused_dirs
+            .iter()
+            .map(|(path, error)| (path, error.as_str()))
+            .collect();
+        for (path, report) in &self.reports {
+            errors.extend(report.errors.iter().map(|error| (path, error.as_str())));
+        }
+        errors.sort_by_key(|(path, _)| *path);
+        errors.into_iter().map(|(_, error)| error).collect()
     }
+
+    fn print_summary(&self, error_count: usize) {
+        let summaries: Vec<String> = self
+            .reports
+            .iter()
+            .filter_map(|(path, report)| {
+                Some(format!("  {}: {}", path.display(), report.summary()?))
+            })
+            .collect();
+        eprintln!();
+        if !summaries.is_empty() {
+            eprintln!("{}", dim("Files with directives:"));
+            for summary in summaries {
+                eprintln!("{}", dim(&summary));
+            }
+            eprintln!();
+        }
+
+        let header = format!(
+            "Scan summary: {} files walked ({} with directives), {}, {}",
+            self.walked_count,
+            self.reports.len(),
+            counted(
+                self.reports.iter().map(|(_, report)| report.pairs).sum(),
+                "directive pair"
+            ),
+            counted(
+                self.reports.iter().map(|(_, report)| report.labels).sum(),
+                "label"
+            ),
+        );
+        if error_count > 0 {
+            let errors = format!(", {}", counted(error_count, "error"));
+            eprintln!("{}{}", dim(&header), red(&errors));
+            eprintln!();
+        } else {
+            eprintln!("{}", dim(&header));
+        }
+    }
+}
+
+fn scan_files(dir: &str, jobs: usize, debug: bool, files: &RepoFiles) -> Scan {
     let labels = TargetLabels::new(files);
     let walked_count = AtomicUsize::new(0);
     let reports: Mutex<Vec<(PathBuf, FileReport)>> = Mutex::default();
-    let refused: Arc<Mutex<Vec<(PathBuf, String)>>> = Arc::default();
+    let refused_dirs: Arc<Mutex<Vec<(PathBuf, String)>>> = Arc::default();
 
     let overrides = OverrideBuilder::new(dir)
         .add("!.git")
@@ -527,18 +587,17 @@ fn run_scan(dir: &str, jobs: usize, verbose: bool, debug: bool, files: &RepoFile
         .overrides(overrides)
         .filter_entry({
             let files = files.clone();
-            let refused = Arc::clone(&refused);
+            let refused_dirs = Arc::clone(&refused_dirs);
             move |entry| {
-                if entry.file_type().is_some_and(|ft| ft.is_dir()) {
-                    if let Err(error) = files.check_ignore_files(entry.path()) {
-                        refused
-                            .lock()
-                            .unwrap()
-                            .push((entry.path().to_path_buf(), error));
-                        return false;
-                    }
+                if !entry.file_type().is_some_and(|ft| ft.is_dir()) {
+                    return true;
                 }
-                true
+                let Err(error) = files.check_ignore_files(entry.path()) else {
+                    return true;
+                };
+                let refused = (entry.path().to_path_buf(), error);
+                refused_dirs.lock().unwrap().push(refused);
+                false
             }
         })
         .threads(jobs)
@@ -546,18 +605,17 @@ fn run_scan(dir: &str, jobs: usize, verbose: bool, debug: bool, files: &RepoFile
 
     walker.run(|| {
         Box::new(|entry| {
-            let Ok(entry) = entry else {
+            let is_file = |entry: &DirEntry| entry.file_type().is_some_and(|ft| ft.is_file());
+            let Some(entry) = entry.ok().filter(is_file) else {
                 return WalkState::Continue;
             };
-            if entry.file_type().is_some_and(|ft| ft.is_file()) {
-                walked_count.fetch_add(1, Ordering::Relaxed);
-                if debug {
-                    let line = format!("Scanning: {}", entry.path().display());
-                    eprintln!("{}", dim(&line));
-                }
-                if let Some(report) = check_file(entry.path(), files, &labels) {
-                    reports.lock().unwrap().push((entry.into_path(), report));
-                }
+            walked_count.fetch_add(1, Ordering::Relaxed);
+            if debug {
+                let line = format!("Scanning: {}", entry.path().display());
+                eprintln!("{}", dim(&line));
+            }
+            if let Some(report) = check_file(entry.path(), files, &labels) {
+                reports.lock().unwrap().push((entry.into_path(), report));
             }
             WalkState::Continue
         })
@@ -565,63 +623,28 @@ fn run_scan(dir: &str, jobs: usize, verbose: bool, debug: bool, files: &RepoFile
 
     let mut reports = reports.into_inner().unwrap();
     reports.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
-    let mut errors: Vec<(&PathBuf, &String)> = Vec::new();
-    let refused = refused.lock().unwrap();
-    errors.extend(refused.iter().map(|(path, error)| (path, error)));
-    for (path, report) in &reports {
-        errors.extend(report.errors.iter().map(|error| (path, error)));
+    let refused_dirs = std::mem::take(&mut *refused_dirs.lock().unwrap());
+    Scan {
+        walked_count: walked_count.into_inner(),
+        reports,
+        refused_dirs,
     }
-    errors.sort_by_key(|(path, _)| *path);
-    let err_count = errors.len();
+}
 
+fn run_scan(dir: &str, jobs: usize, verbose: bool, debug: bool, files: &RepoFiles) -> (i32, usize) {
+    if let Err(error) = files.check_walk_root(std::path::Path::new(dir)) {
+        eprintln!("{}", red(&error));
+        return (1, 1);
+    }
+    let scan = scan_files(dir, jobs, debug, files);
+    let errors = scan.errors();
     if verbose {
-        eprintln!();
-        let pairs: usize = reports.iter().map(|(_, report)| report.pairs).sum();
-        let labels: usize = reports.iter().map(|(_, report)| report.labels).sum();
-        let header = format!(
-            "Scan summary: {} files walked ({} with directives), {} directive {}, {} {}",
-            walked_count.into_inner(),
-            reports.len(),
-            pairs,
-            if pairs == 1 { "pair" } else { "pairs" },
-            labels,
-            if labels == 1 { "label" } else { "labels" },
-        );
-
-        let mut summaries = reports
-            .iter()
-            .filter_map(|(path, report)| Some((path.display(), report.summary()?)))
-            .peekable();
-        if summaries.peek().is_some() {
-            eprintln!("{}", dim("Files with directives:"));
-            for (path, summary) in summaries {
-                eprintln!("{}", dim(&format!("  {path}: {summary}")));
-            }
-            eprintln!();
-        }
-
-        if err_count > 0 {
-            let error_part = format!(
-                ", {} {}",
-                err_count,
-                if err_count == 1 { "error" } else { "errors" },
-            );
-            eprintln!("{}{}", dim(&header), red(&error_part));
-        } else {
-            eprintln!("{}", dim(&header));
-        }
+        scan.print_summary(errors.len());
     }
-
-    // Errors at column 0
-    if verbose && !errors.is_empty() {
-        eprintln!();
-    }
-    for (_, error) in &errors {
+    for error in &errors {
         eprintln!("{}", red(error));
     }
-
-    let exit_code = if errors.is_empty() { 0 } else { 1 };
-    (exit_code, err_count)
+    (i32::from(!errors.is_empty()), errors.len())
 }
 
 pub fn run_from_env() -> ! {
